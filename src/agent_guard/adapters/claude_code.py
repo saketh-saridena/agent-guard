@@ -2,7 +2,7 @@
 import json
 import re
 import sys
-from typing import IO, List, Optional, Set, Tuple
+from typing import Dict, IO, List, Optional, Set, Tuple
 
 from agent_guard.types import Decision, GuardResult, ToolInvocation
 
@@ -117,6 +117,17 @@ def _collect_mcp_fields(
                 _collect_mcp_fields(item, item_label, text_fields, file_paths, seen_files, depth + 1)
 
 
+def extract_mcp_fields(
+    tool_input: Dict[str, object],
+) -> Tuple[Tuple[Tuple[str, str], ...], Tuple[str, ...]]:
+    """Extract text fields and file paths from an outward MCP tool payload."""
+    text_fields: List[Tuple[str, str]] = []
+    file_paths: List[str] = []
+    seen_files: Set[str] = set()
+    _collect_mcp_fields(tool_input, "", text_fields, file_paths, seen_files)
+    return tuple(text_fields), tuple(file_paths)
+
+
 def parse_payload(raw_json: str) -> Optional[ToolInvocation]:
     """Parse Claude Code PreToolUse JSON payload into a ToolInvocation."""
     if not raw_json or not raw_json.strip():
@@ -159,16 +170,13 @@ def parse_payload(raw_json: str) -> Optional[ToolInvocation]:
         )
 
     if MCP_OUTWARD_TOOL_RE.match(tool_name):
-        text_fields: List[Tuple[str, str]] = []
-        file_paths: List[str] = []
-        seen_files: Set[str] = set()
-        _collect_mcp_fields(tool_input, "", text_fields, file_paths, seen_files)
+        text_fields, file_paths = extract_mcp_fields(tool_input)
         return ToolInvocation(
             harness=HARNESS_NAME,
             tool_name=tool_name,
             cwd=cwd,
-            text_fields=tuple(text_fields),
-            file_paths=tuple(file_paths),
+            text_fields=text_fields,
+            file_paths=file_paths,
         )
 
     return None

@@ -12,6 +12,8 @@ VALID_DAYS = frozenset({"mon", "tue", "wed", "thu", "fri", "sat", "sun"})
 KNOWN_TOP_KEYS = frozenset(
     {
         "block_public_repos",
+        "block_destructive_ops",
+        "block_file_exfiltration",
         "scan_secrets",
         "scan_blocklist",
         "blocklist_path",
@@ -187,6 +189,8 @@ def parse_config_dict(data: object) -> GuardConfig:
 
     return GuardConfig(
         block_public_repos=_require_bool(data, "block_public_repos", True),
+        block_destructive_ops=_require_bool(data, "block_destructive_ops", True),
+        block_file_exfiltration=_require_bool(data, "block_file_exfiltration", True),
         scan_secrets=_require_bool(data, "scan_secrets", True),
         scan_blocklist=_require_bool(data, "scan_blocklist", True),
         blocklist_path=blocklist_path_raw,

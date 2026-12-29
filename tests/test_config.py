@@ -12,6 +12,7 @@ from agent_guard.config import (
     load_config,
     load_config_safe,
 )
+from agent_guard.installer import init_config
 from agent_guard.types import GuardConfig
 
 
@@ -30,9 +31,40 @@ class TestConfig(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             cfg = load_config(env={"AGENT_GUARD_CONFIG_DIR": tmp})
             self.assertEqual(cfg, GuardConfig())
+            self.assertTrue(cfg.block_destructive_ops)
+            self.assertTrue(cfg.block_file_exfiltration)
             safe_cfg, warning = load_config_safe(env={"AGENT_GUARD_CONFIG_DIR": tmp})
             self.assertEqual(safe_cfg, GuardConfig())
             self.assertIsNone(warning)
+
+    def test_load_config_parses_destructive_ops_and_file_exfiltration_flags(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_path = Path(tmp) / "config.json"
+            cfg_path.write_text(
+                json.dumps(
+                    {
+                        "block_destructive_ops": False,
+                        "block_file_exfiltration": False,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            cfg = load_config(config_path=str(cfg_path))
+            self.assertFalse(cfg.block_destructive_ops)
+            self.assertFalse(cfg.block_file_exfiltration)
+            self.assertNotIn("block_destructive_ops", cfg.extra)
+            self.assertNotIn("block_file_exfiltration", cfg.extra)
+
+            bad_path = Path(tmp) / "bad-bool.json"
+            bad_path.write_text(json.dumps({"block_destructive_ops": "no"}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_config(config_path=str(bad_path))
+
+            init_dir = Path(tmp) / "starter-cfg"
+            init_config(env={"AGENT_GUARD_CONFIG_DIR": str(init_dir)}, force=True)
+            starter_raw = json.loads((init_dir / "config.json").read_text(encoding="utf-8"))
+            self.assertIs(starter_raw.get("block_destructive_ops"), True)
+            self.assertIs(starter_raw.get("block_file_exfiltration"), True)
 
     def test_load_config_parses_all_fields(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -28,6 +28,8 @@ class TestInstallerAndCLI(unittest.TestCase):
         self.home_dir = self.base / "home"
         self.claude_dir = self.base / "claude-home"
         self.agy_dir = self.base / "agy-config"
+        self.cursor_dir = self.base / "cursor-config"
+        self.codex_dir = self.base / "codex-home"
         self.ag_cfg_dir = self.base / "agent-guard-config"
         self.git_global_cfg = self.base / "gitconfig-global"
         self.home_dir.mkdir(parents=True, exist_ok=True)
@@ -36,6 +38,8 @@ class TestInstallerAndCLI(unittest.TestCase):
             "HOME": str(self.home_dir),
             "CLAUDE_CONFIG_DIR": str(self.claude_dir),
             "AGY_CONFIG_DIR": str(self.agy_dir),
+            "CURSOR_CONFIG_DIR": str(self.cursor_dir),
+            "CODEX_HOME": str(self.codex_dir),
             "AGENT_GUARD_CONFIG_DIR": str(self.ag_cfg_dir),
             "GIT_CONFIG_GLOBAL": str(self.git_global_cfg),
         }
@@ -82,13 +86,22 @@ class TestInstallerAndCLI(unittest.TestCase):
     def test_install_dry_run_touches_nothing(self) -> None:
         self.claude_dir.mkdir(parents=True)
         self.agy_dir.mkdir(parents=True)
+        self.cursor_dir.mkdir(parents=True)
+        self.codex_dir.mkdir(parents=True)
 
         lines = install_targets(targets=(), dry_run=True, env=self.env)
         self.assertTrue(len(lines) > 0)
+        joined = "\n".join(lines)
+        self.assertIn("Cursor", joined)
+        self.assertIn("Codex", joined)
         self.assertFalse(self.ag_cfg_dir.exists())
         self.assertFalse((self.claude_dir / "settings.json").exists())
         self.assertFalse((self.claude_dir / "hooks").exists())
         self.assertFalse((self.agy_dir / "plugins").exists())
+        self.assertFalse((self.cursor_dir / "hooks.json").exists())
+        self.assertFalse((self.cursor_dir / "hooks").exists())
+        self.assertFalse((self.codex_dir / "hooks.json").exists())
+        self.assertFalse((self.codex_dir / "hooks").exists())
         self.assertFalse((self.home_dir / ".config" / "git" / "agent-guard-hooks").exists())
         self.assertFalse(self.git_global_cfg.exists())
 
@@ -455,6 +468,570 @@ class TestInstallerAndCLI(unittest.TestCase):
         self.assertEqual(proc.returncode, 0)
         self.assertEqual(proc.stdout, "{}\n")
         self.assertEqual(json.loads(proc.stdout), {})
+
+    def test_install_cursor_and_codex_backup_preserve_idempotent_and_doctor(self) -> None:
+        self.claude_dir.mkdir(parents=True)
+        self.agy_dir.mkdir(parents=True)
+        self.cursor_dir.mkdir(parents=True)
+        self.codex_dir.mkdir(parents=True)
+
+        # Before install, doctor warns that Cursor and Codex dirs exist without hooks.
+        init_config(env=self.env)
+        _, pre_doc = doctor(env=self.env)
+        pre_joined = "\n".join(pre_doc)
+        self.assertIn("[WARN] Cursor directory found", pre_joined)
+        self.assertIn("[WARN] Codex directory found", pre_joined)
+
+        orig_cursor_hooks = {
+            "version": 1,
+            "customFlag": "keep-cursor",
+            "hooks": {
+                "afterFileEdit": [{"command": "echo after-edit"}],
+                "beforeShellExecution": [{"command": "echo existing-cursor-guard"}],
+            },
+        }
+        cursor_hooks_path = self.cursor_dir / "hooks.json"
+        cursor_hooks_path.write_text(json.dumps(orig_cursor_hooks, indent=2), encoding="utf-8")
+
+        orig_codex_hooks = {
+            "customSetting": "keep-codex",
+            "hooks": {
+                "Stop": [{"hooks": [{"type": "command", "command": "echo codex-stop"}]}],
+                "PreToolUse": [
+                    {
+                        "matcher": "Write",
+                        "hooks": [{"type": "command", "command": "echo codex-write"}],
+                    }
+                ],
+            },
+        }
+        codex_hooks_path = self.codex_dir / "hooks.json"
+        codex_hooks_path.write_text(json.dumps(orig_codex_hooks, indent=2), encoding="utf-8")
+
+        # Install twice via auto-detect to verify idempotence across all 5 harnesses.
+        install_targets(targets=(), dry_run=False, env=self.env)
+        install_targets(targets=(), dry_run=False, env=self.env)
+
+        # 1. Verify Cursor backup, preserved entries, exact hook structure, and live execution.
+        cursor_bak = self.cursor_dir / "hooks.json.bak"
+        self.assertTrue(cursor_bak.is_file())
+        self.assertEqual(
+            json.loads(cursor_bak.read_text(encoding="utf-8"))["customFlag"],
+            "keep-cursor",
+        )
+
+        cursor_wrapper = self.cursor_dir / "hooks" / "agent-guard-cursor.py"
+        self.assertTrue(cursor_wrapper.is_file())
+
+        merged_cursor = json.loads(cursor_hooks_path.read_text(encoding="utf-8"))
+        self.assertEqual(merged_cursor["version"], 1)
+        self.assertEqual(merged_cursor["customFlag"], "keep-cursor")
+        self.assertEqual(len(merged_cursor["hooks"]["afterFileEdit"]), 1)
+        bse = merged_cursor["hooks"]["beforeShellExecution"]
+        self.assertEqual(len(bse), 2)
+        self.assertEqual(bse[0], {"command": "echo existing-cursor-guard"})
+        self.assertEqual(bse[1], {"command": f"python3 -I {cursor_wrapper}"})
+
+        wrapper_env = dict(os.environ)
+        wrapper_env.update(self.env)
+        wrapper_env.pop("PYTHONPATH", None)
+
+        proc_cursor_deny = subprocess.run(
+            [sys.executable, "-I", str(cursor_wrapper)],
+            input=json.dumps(
+                {
+                    "hook_event_name": "beforeShellExecution",
+                    "command": "gh repo create demo --public",
+                }
+            ),
+            capture_output=True,
+            text=True,
+            cwd=str(self.base),
+            env=wrapper_env,
+            check=False,
+        )
+        self.assertEqual(proc_cursor_deny.returncode, 2)
+        cursor_deny_json = json.loads(proc_cursor_deny.stdout)
+        self.assertEqual(cursor_deny_json["permission"], "deny")
+        self.assertIn("user_message", cursor_deny_json)
+        self.assertIn("agent_message", cursor_deny_json)
+
+        proc_cursor_allow = subprocess.run(
+            [sys.executable, "-I", str(cursor_wrapper)],
+            input=json.dumps(
+                {
+                    "hook_event_name": "beforeShellExecution",
+                    "command": "git status",
+                }
+            ),
+            capture_output=True,
+            text=True,
+            cwd=str(self.base),
+            env=wrapper_env,
+            check=False,
+        )
+        self.assertEqual(proc_cursor_allow.returncode, 0)
+        self.assertEqual(json.loads(proc_cursor_allow.stdout), {"permission": "allow"})
+
+        # 2. Verify Codex backup, preserved entries, exact hook structure, and live execution.
+        codex_bak = self.codex_dir / "hooks.json.bak"
+        self.assertTrue(codex_bak.is_file())
+        self.assertEqual(
+            json.loads(codex_bak.read_text(encoding="utf-8"))["customSetting"],
+            "keep-codex",
+        )
+
+        codex_wrapper = self.codex_dir / "hooks" / "agent-guard-codex.py"
+        self.assertTrue(codex_wrapper.is_file())
+
+        merged_codex = json.loads(codex_hooks_path.read_text(encoding="utf-8"))
+        self.assertEqual(merged_codex["customSetting"], "keep-codex")
+        self.assertEqual(len(merged_codex["hooks"]["Stop"]), 1)
+        codex_pre = merged_codex["hooks"]["PreToolUse"]
+        self.assertEqual(len(codex_pre), 2)
+        self.assertEqual(codex_pre[0]["matcher"], "Write")
+        expected_codex_matcher = (
+            "Bash|shell|PowerShell|mcp__.*__(publish_version|edit_version|publish_files|create|update|batch)"
+        )
+        self.assertEqual(
+            codex_pre[1],
+            {
+                "matcher": expected_codex_matcher,
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": f"python3 -I {codex_wrapper}",
+                        "timeout": 30,
+                    }
+                ],
+            },
+        )
+
+        proc_codex_deny = subprocess.run(
+            [sys.executable, "-I", str(codex_wrapper)],
+            input=json.dumps(
+                {
+                    "hook_event_name": "PreToolUse",
+                    "tool_name": "Bash",
+                    "tool_input": {"command": "gh repo create demo --public"},
+                }
+            ),
+            capture_output=True,
+            text=True,
+            cwd=str(self.base),
+            env=wrapper_env,
+            check=False,
+        )
+        self.assertEqual(proc_codex_deny.returncode, 0)
+        self.assertEqual(
+            json.loads(proc_codex_deny.stdout)["hookSpecificOutput"]["permissionDecision"],
+            "deny",
+        )
+
+        proc_codex_allow = subprocess.run(
+            [sys.executable, "-I", str(codex_wrapper)],
+            input=json.dumps(
+                {
+                    "hook_event_name": "PreToolUse",
+                    "tool_name": "shell",
+                    "tool_input": {"cmd": "git status"},
+                }
+            ),
+            capture_output=True,
+            text=True,
+            cwd=str(self.base),
+            env=wrapper_env,
+            check=False,
+        )
+        self.assertEqual(proc_codex_allow.returncode, 0)
+        self.assertEqual(proc_codex_allow.stdout, "")
+
+        # 3. Verify doctor reports OK across all 5 harnesses.
+        healthy, doc_lines = doctor(env=self.env)
+        doc_joined = "\n".join(doc_lines)
+        self.assertTrue(healthy, msg=doc_joined)
+        self.assertIn("[OK] Claude Code PreToolUse hook installed", doc_joined)
+        self.assertIn("[OK] Antigravity plugin installed", doc_joined)
+        self.assertIn("[OK] Cursor beforeShellExecution hook installed", doc_joined)
+        self.assertIn("[OK] Codex PreToolUse hook installed", doc_joined)
+        self.assertIn("[OK] Global git pre-push and _chain hooks active", doc_joined)
+
+        # Removing Cursor wrapper causes doctor to report [FAIL].
+        cursor_wrapper.unlink()
+        healthy_missing, missing_lines = doctor(env=self.env)
+        self.assertFalse(healthy_missing)
+        self.assertIn("[FAIL] Cursor hook wrapper missing", "\n".join(missing_lines))
+
+        # Re-installing via CLI `--only cursor,codex` restores health.
+        rc_only = cli_main(
+            ["install", "--only", "cursor,codex"],
+            stdout=io.StringIO(),
+            stderr=io.StringIO(),
+            env=self.env,
+        )
+        self.assertEqual(rc_only, 0)
+        healthy_restored, _ = doctor(env=self.env)
+        self.assertTrue(healthy_restored)
+
+    def test_cursor_wrapper_emits_allow_json_when_import_fails(self) -> None:
+        self.cursor_dir.mkdir(parents=True)
+        install_targets(targets=("cursor",), dry_run=False, env=self.env)
+        wrapper_path = self.cursor_dir / "hooks" / "agent-guard-cursor.py"
+        self.assertTrue(wrapper_path.is_file())
+
+        raw_code = wrapper_path.read_text(encoding="utf-8")
+        broken_code = raw_code.replace(
+            f"FALLBACK_SRC = {json.dumps(str(REPO_ROOT / 'src'))}",
+            'FALLBACK_SRC = "/nonexistent/agent-guard-missing-src"',
+        )
+        self.assertNotEqual(raw_code, broken_code)
+        wrapper_path.write_text(broken_code, encoding="utf-8")
+
+        clean_env = dict(os.environ)
+        clean_env.update(self.env)
+        clean_env.pop("PYTHONPATH", None)
+        proc = subprocess.run(
+            [sys.executable, "-I", "-S", str(wrapper_path)],
+            input='{"hook_event_name":"beforeShellExecution","command":"ls"}',
+            capture_output=True,
+            text=True,
+            cwd=str(self.base),
+            env=clean_env,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0)
+        self.assertEqual(proc.stdout, '{"permission": "allow"}\n')
+        self.assertEqual(json.loads(proc.stdout), {"permission": "allow"})
+
+    def test_cli_check_cursor_and_codex_exit_codes_and_failsafe(self) -> None:
+        secret = _synthetic_aws_key()
+        note = self.base / "gist-note.txt"
+        note.write_text(f"token={secret}\n", encoding="utf-8")
+
+        # Cursor DENY -> exit 2
+        cur_deny_out = io.StringIO()
+        rc_cur_deny = cli_main(
+            ["check", "--harness", "cursor"],
+            stdin=io.StringIO(
+                json.dumps(
+                    {
+                        "hook_event_name": "beforeShellExecution",
+                        "command": "gh repo create demo --public",
+                    }
+                )
+            ),
+            stdout=cur_deny_out,
+            stderr=io.StringIO(),
+            env=self.env,
+        )
+        self.assertEqual(rc_cur_deny, 2)
+        cur_deny_obj = json.loads(cur_deny_out.getvalue())
+        self.assertEqual(cur_deny_obj["permission"], "deny")
+        self.assertIn("user_message", cur_deny_obj)
+        self.assertIn("agent_message", cur_deny_obj)
+
+        # Cursor ASK -> exit 0
+        cur_ask_out = io.StringIO()
+        rc_cur_ask = cli_main(
+            ["check", "--harness", "cursor"],
+            stdin=io.StringIO(
+                json.dumps(
+                    {
+                        "hook_event_name": "beforeShellExecution",
+                        "command": f"gh gist create {note}",
+                        "cwd": str(self.base),
+                    }
+                )
+            ),
+            stdout=cur_ask_out,
+            stderr=io.StringIO(),
+            env=self.env,
+        )
+        self.assertEqual(rc_cur_ask, 0)
+        cur_ask_obj = json.loads(cur_ask_out.getvalue())
+        self.assertEqual(cur_ask_obj["permission"], "ask")
+        self.assertIn("user_message", cur_ask_obj)
+        self.assertIn("agent_message", cur_ask_obj)
+        self.assertNotIn(secret, cur_ask_out.getvalue())
+
+        # Cursor malformed JSON -> fail-open exit 0 + allow JSON
+        cur_bad_out = io.StringIO()
+        rc_cur_bad = cli_main(
+            ["check", "--harness", "cursor"],
+            stdin=io.StringIO("{broken"),
+            stdout=cur_bad_out,
+            stderr=io.StringIO(),
+            env=self.env,
+        )
+        self.assertEqual(rc_cur_bad, 0)
+        self.assertEqual(json.loads(cur_bad_out.getvalue()), {"permission": "allow"})
+
+        # Codex DENY -> exit 0
+        cdx_deny_out = io.StringIO()
+        rc_cdx_deny = cli_main(
+            ["check", "--harness", "codex"],
+            stdin=io.StringIO(
+                json.dumps(
+                    {
+                        "hook_event_name": "PreToolUse",
+                        "tool_name": "Bash",
+                        "tool_input": {"command": "gh repo create demo --public"},
+                    }
+                )
+            ),
+            stdout=cdx_deny_out,
+            stderr=io.StringIO(),
+            env=self.env,
+        )
+        self.assertEqual(rc_cdx_deny, 0)
+        cdx_deny_hso = json.loads(cdx_deny_out.getvalue())["hookSpecificOutput"]
+        self.assertEqual(cdx_deny_hso["hookEventName"], "PreToolUse")
+        self.assertEqual(cdx_deny_hso["permissionDecision"], "deny")
+
+        # Codex ASK -> exit 0 (mapped to deny with Confirmation required prefix because codex-rs rejects ask)
+        cdx_ask_out = io.StringIO()
+        rc_cdx_ask = cli_main(
+            ["check", "--harness", "codex"],
+            stdin=io.StringIO(
+                json.dumps(
+                    {
+                        "hook_event_name": "PreToolUse",
+                        "tool_name": "shell",
+                        "tool_input": {"cmd": f"gh gist create {note}"},
+                        "cwd": str(self.base),
+                    }
+                )
+            ),
+            stdout=cdx_ask_out,
+            stderr=io.StringIO(),
+            env=self.env,
+        )
+        self.assertEqual(rc_cdx_ask, 0)
+        cdx_ask_hso = json.loads(cdx_ask_out.getvalue())["hookSpecificOutput"]
+        self.assertEqual(cdx_ask_hso["hookEventName"], "PreToolUse")
+        self.assertEqual(cdx_ask_hso["permissionDecision"], "deny")
+        self.assertTrue(cdx_ask_hso["permissionDecisionReason"].startswith("Confirmation required: "))
+
+    def test_cli_exec_blocks_deny_and_ask_and_runs_allow_propagating_output_and_exit_code(self) -> None:
+        init_config(env=self.env)
+
+        # 1. DENY: exits 2, prints reason to stderr, NEVER executes the command.
+        deny_marker = self.base / "deny-must-not-run.txt"
+        deny_err = io.StringIO()
+        rc_deny = cli_main(
+            [
+                "exec",
+                "--shell",
+                "--",
+                f"touch '{deny_marker}' && gh repo create demo --public",
+            ],
+            stdout=io.StringIO(),
+            stderr=deny_err,
+            env=self.env,
+        )
+        self.assertEqual(rc_deny, 2)
+        self.assertIn("public_repo", deny_err.getvalue())
+        self.assertFalse(deny_marker.exists())
+
+        # Also verify argv form without --shell blocks DENY cleanly.
+        deny_argv_err = io.StringIO()
+        rc_deny_argv = cli_main(
+            ["exec", "--", "gh", "repo", "create", "demo", "--public"],
+            stdout=io.StringIO(),
+            stderr=deny_argv_err,
+            env=self.env,
+        )
+        self.assertEqual(rc_deny_argv, 2)
+        self.assertIn("public_repo", deny_argv_err.getvalue())
+
+        # 2. ASK: exits 1 without running command unless --yes is passed.
+        fake_bin = self.base / "fake-bin"
+        fake_bin.mkdir(parents=True)
+        ask_marker = self.base / "ask-gh-ran.txt"
+        fake_gh = fake_bin / "gh"
+        fake_gh.write_text(
+            f"#!/bin/sh\necho ran > '{ask_marker}'\nexit 0\n",
+            encoding="utf-8",
+        )
+        os.chmod(fake_gh, 0o755)
+
+        secret = _synthetic_aws_key()
+        secret_note = self.base / "secret-gist.txt"
+        secret_note.write_text(f"credential={secret}\n", encoding="utf-8")
+
+        exec_env = dict(self.env)
+        exec_env["PATH"] = f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}"
+
+        ask_err = io.StringIO()
+        rc_ask = cli_main(
+            ["exec", "--cwd", str(self.base), "--", "gh", "gist", "create", "secret-gist.txt"],
+            stdout=io.StringIO(),
+            stderr=ask_err,
+            env=exec_env,
+        )
+        self.assertEqual(rc_ask, 1)
+        self.assertIn("sensitive_terms", ask_err.getvalue())
+        self.assertNotIn(secret, ask_err.getvalue())
+        self.assertFalse(ask_marker.exists())
+
+        # With --yes, confirmed ASK proceeds and executes command.
+        rc_ask_yes = cli_main(
+            [
+                "exec",
+                "--yes",
+                "--cwd",
+                str(self.base),
+                "--",
+                "gh",
+                "gist",
+                "create",
+                "secret-gist.txt",
+            ],
+            stdout=io.StringIO(),
+            stderr=io.StringIO(),
+            env=exec_env,
+        )
+        self.assertEqual(rc_ask_yes, 0)
+        self.assertTrue(ask_marker.is_file())
+
+        # 3. ALLOW: runs command, propagates stdout and exact exit code (both 0 and non-zero).
+        allow_out = io.StringIO()
+        rc_allow_7 = cli_main(
+            [
+                "exec",
+                "--",
+                sys.executable,
+                "-c",
+                "import sys; print('exec-allow-output'); sys.exit(7)",
+            ],
+            stdout=allow_out,
+            stderr=io.StringIO(),
+            env=self.env,
+        )
+        self.assertEqual(rc_allow_7, 7)
+        self.assertIn("exec-allow-output", allow_out.getvalue())
+
+        # Single raw command string + real OS subprocess fd inheritance check.
+        work_sub = self.base / "exec-workdir"
+        work_sub.mkdir()
+        proc_real = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "agent_guard",
+                "exec",
+                "--cwd",
+                str(work_sub),
+                "--",
+                "pwd && echo real-subprocess-ok",
+            ],
+            capture_output=True,
+            text=True,
+            env=self._sub_env(),
+            check=False,
+        )
+        self.assertEqual(proc_real.returncode, 0)
+        self.assertIn(str(work_sub.resolve()), str(Path(proc_real.stdout.splitlines()[0]).resolve()))
+        self.assertIn("real-subprocess-ok", proc_real.stdout)
+
+        # Quoted echo argument mentioning --public is allowed, while bash -c public create is denied.
+        echo_out = io.StringIO()
+        rc_echo = cli_main(
+            ["exec", "--", "echo", "gh repo create demo --public"],
+            stdout=echo_out,
+            stderr=io.StringIO(),
+            env=self.env,
+        )
+        self.assertEqual(rc_echo, 0)
+        self.assertIn("gh repo create demo --public", echo_out.getvalue())
+
+        rc_bash_c = cli_main(
+            ["exec", "--", "bash", "-c", "gh repo create demo --public"],
+            stdout=io.StringIO(),
+            stderr=io.StringIO(),
+            env=self.env,
+        )
+        self.assertEqual(rc_bash_c, 2)
+
+        # Missing command after `--` returns exit 2.
+        self.assertEqual(
+            cli_main(["exec", "--"], stdout=io.StringIO(), stderr=io.StringIO(), env=self.env),
+            2,
+        )
+
+    def test_cli_exec_single_arg_tilde_executable(self) -> None:
+        init_config(env=self.env)
+        tilde_script = self.home_dir / "tilde-tool.sh"
+        tilde_script.write_text("#!/bin/sh\necho tilde-direct-ok\nexit 0\n", encoding="utf-8")
+        os.chmod(tilde_script, 0o755)
+
+        out_buf = io.StringIO()
+        err_buf = io.StringIO()
+        rc = cli_main(
+            ["exec", "--", "~/tilde-tool.sh"],
+            stdout=out_buf,
+            stderr=err_buf,
+            env=self.env,
+        )
+        self.assertEqual(rc, 0, msg=err_buf.getvalue())
+        self.assertIn("tilde-direct-ok", out_buf.getvalue())
+
+        proc = subprocess.run(
+            [sys.executable, "-m", "agent_guard", "exec", "--", "~/tilde-tool.sh"],
+            capture_output=True,
+            text=True,
+            env=self._sub_env(),
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertIn("tilde-direct-ok", proc.stdout)
+
+    def test_fresh_cursor_and_codex_install_and_malformed_hooks_json_rejected(self) -> None:
+        install_targets(targets=("cursor", "codex"), dry_run=False, env=self.env)
+
+        cursor_hooks = json.loads((self.cursor_dir / "hooks.json").read_text(encoding="utf-8"))
+        cursor_wrapper = self.cursor_dir / "hooks" / "agent-guard-cursor.py"
+        self.assertEqual(
+            cursor_hooks,
+            {
+                "version": 1,
+                "hooks": {
+                    "beforeShellExecution": [{"command": f"python3 -I {cursor_wrapper}"}],
+                },
+            },
+        )
+        self.assertFalse((self.cursor_dir / "hooks.json.bak").exists())
+
+        codex_hooks = json.loads((self.codex_dir / "hooks.json").read_text(encoding="utf-8"))
+        codex_wrapper = self.codex_dir / "hooks" / "agent-guard-codex.py"
+        self.assertEqual(
+            codex_hooks,
+            {
+                "hooks": {
+                    "PreToolUse": [
+                        {
+                            "matcher": "Bash|shell|PowerShell|mcp__.*__(publish_version|edit_version|publish_files|create|update|batch)",
+                            "hooks": [
+                                {
+                                    "type": "command",
+                                    "command": f"python3 -I {codex_wrapper}",
+                                    "timeout": 30,
+                                }
+                            ],
+                        }
+                    ],
+                },
+            },
+        )
+        self.assertFalse((self.codex_dir / "hooks.json.bak").exists())
+
+        # Malformed hooks.json raises ValueError instead of clobbering user config.
+        (self.cursor_dir / "hooks.json").write_text("{corrupt", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            install_targets(targets=("cursor",), dry_run=False, env=self.env)
+        healthy, doc_lines = doctor(env=self.env)
+        self.assertFalse(healthy)
+        self.assertIn("[FAIL] Cursor hooks.json contains invalid JSON", "\n".join(doc_lines))
 
 
 if __name__ == "__main__":

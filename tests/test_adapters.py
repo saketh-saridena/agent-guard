@@ -1,14 +1,13 @@
-"""Unit tests for Claude Code and Google Antigravity PreToolUse adapters."""
+"""Unit tests for Claude Code, Google Antigravity, Cursor, and OpenAI Codex PreToolUse adapters."""
 import contextlib
 import io
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Dict
 
-from agent_guard.adapters import antigravity, claude_code
+from agent_guard.adapters import antigravity, claude_code, codex, cursor
 from agent_guard.engine import evaluate
 from agent_guard.types import Decision, GuardConfig, GuardResult
 
@@ -20,6 +19,8 @@ class IsolatedEnvTestCase(unittest.TestCase):
         self.home_dir = base / "home"
         self.claude_dir = base / "claude"
         self.agy_dir = base / "agy"
+        self.cursor_dir = base / "cursor"
+        self.codex_dir = base / "codex"
         self.ag_cfg_dir = base / "agent-guard-cfg"
         self.git_global_cfg = base / "gitconfig"
         self.home_dir.mkdir(parents=True, exist_ok=True)
@@ -27,6 +28,8 @@ class IsolatedEnvTestCase(unittest.TestCase):
             "HOME": str(self.home_dir),
             "CLAUDE_CONFIG_DIR": str(self.claude_dir),
             "AGY_CONFIG_DIR": str(self.agy_dir),
+            "CURSOR_CONFIG_DIR": str(self.cursor_dir),
+            "CODEX_HOME": str(self.codex_dir),
             "AGENT_GUARD_CONFIG_DIR": str(self.ag_cfg_dir),
             "GIT_CONFIG_GLOBAL": str(self.git_global_cfg),
         }
@@ -256,6 +259,259 @@ class TestAntigravityAdapter(IsolatedEnvTestCase):
         self.assertEqual(list(allow_obj.keys()), [])
         self.assertIn("tz fallback warning", err_allow.getvalue())
         self.assertNotIn("tz fallback warning", allow_str)
+
+
+class TestCursorAdapter(IsolatedEnvTestCase):
+    def test_parse_cursor_before_shell_execution_and_workspace_roots_fallback(self) -> None:
+        raw = json.dumps(
+            {
+                "conversation_id": "conv-cursor-1",
+                "hook_event_name": "beforeShellExecution",
+                "command": "gh repo create demo --public",
+                "cwd": str(self.home_dir),
+                "workspace_roots": ["/unused/fallback"],
+            }
+        )
+        inv = cursor.parse_payload(raw)
+        self.assertIsNotNone(inv)
+        assert inv is not None
+        self.assertEqual(inv.harness, "cursor")
+        self.assertEqual(inv.tool_name, "shell")
+        self.assertEqual(inv.command, "gh repo create demo --public")
+        self.assertEqual(inv.cwd, str(self.home_dir))
+
+        # Fallback to workspace_roots[0] when cwd is empty or omitted, and hook_event_name omitted.
+        fallback_raw = json.dumps(
+            {
+                "command": "git status",
+                "cwd": "",
+                "workspace_roots": [str(self.home_dir), "/tmp/secondary"],
+            }
+        )
+        fallback_inv = cursor.parse_payload(fallback_raw)
+        self.assertIsNotNone(fallback_inv)
+        assert fallback_inv is not None
+        self.assertEqual(fallback_inv.harness, "cursor")
+        self.assertEqual(fallback_inv.tool_name, "shell")
+        self.assertEqual(fallback_inv.command, "git status")
+        self.assertEqual(fallback_inv.cwd, str(self.home_dir))
+
+        # Non-string or empty workspace_roots falls back cleanly to "".
+        no_ws_inv = cursor.parse_payload(
+            json.dumps({"command": "pwd", "workspace_roots": [123]})
+        )
+        self.assertIsNotNone(no_ws_inv)
+        assert no_ws_inv is not None
+        self.assertEqual(no_ws_inv.cwd, "")
+
+    def test_parse_cursor_rejects_invalid_or_other_hook_events(self) -> None:
+        cases = [
+            "",
+            "{invalid",
+            "[]",
+            json.dumps({"hook_event_name": "afterFileEdit", "command": "ls"}),
+            json.dumps({"hook_event_name": "stop", "command": "ls"}),
+            json.dumps({"hook_event_name": "beforeShellExecution", "command": "   "}),
+            json.dumps({"hook_event_name": "beforeShellExecution"}),
+            json.dumps({"command": ["ls", "-la"]}),
+        ]
+        for raw in cases:
+            self.assertIsNone(cursor.parse_payload(raw), msg=f"Expected None for {raw!r}")
+
+    def test_cursor_format_response_exit_codes_and_stderr_warnings(self) -> None:
+        err_deny = io.StringIO()
+        with contextlib.redirect_stderr(err_deny):
+            deny_str, deny_rc = cursor.format_response(
+                GuardResult.deny("public_repo", "Public repos disabled", warnings=("cursor-warn-1",))
+            )
+        self.assertEqual(deny_rc, 2)
+        self.assertEqual(
+            json.loads(deny_str),
+            {
+                "permission": "deny",
+                "user_message": "Public repos disabled",
+                "agent_message": "Public repos disabled",
+            },
+        )
+        self.assertNotIn("userMessage", json.loads(deny_str))
+        self.assertNotIn("agentMessage", json.loads(deny_str))
+        self.assertIn("cursor-warn-1", err_deny.getvalue())
+        self.assertNotIn("cursor-warn-1", deny_str)
+
+        ask_str, ask_rc = cursor.format_response(
+            GuardResult.ask("sensitive_terms", "Confirm outward term")
+        )
+        self.assertEqual(ask_rc, 0)
+        self.assertEqual(
+            json.loads(ask_str),
+            {
+                "permission": "ask",
+                "user_message": "Confirm outward term",
+                "agent_message": "Confirm outward term",
+            },
+        )
+
+        err_allow = io.StringIO()
+        with contextlib.redirect_stderr(err_allow):
+            allow_str, allow_rc = cursor.format_response(
+                GuardResult.allow("agent-guard", warnings=("cursor-tz-warn",))
+            )
+        self.assertEqual(allow_rc, 0)
+        self.assertEqual(json.loads(allow_str), {"permission": "allow"})
+        self.assertIn("cursor-tz-warn", err_allow.getvalue())
+        self.assertNotIn("cursor-tz-warn", allow_str)
+
+        # End-to-end engine check on parsed Cursor invocation.
+        inv = cursor.parse_payload(
+            json.dumps(
+                {
+                    "hook_event_name": "beforeShellExecution",
+                    "command": "gh repo create demo --public",
+                }
+            )
+        )
+        assert inv is not None
+        res = evaluate(inv, GuardConfig(), env=self.isolated_env)
+        formatted, rc = cursor.format_response(res)
+        self.assertEqual(rc, 2)
+        self.assertEqual(json.loads(formatted)["permission"], "deny")
+
+
+class TestCodexAdapter(IsolatedEnvTestCase):
+    def test_parse_codex_bash_shell_powershell_with_command_and_cmd(self) -> None:
+        bash_raw = json.dumps(
+            {
+                "hook_event_name": "PreToolUse",
+                "tool_name": "Bash",
+                "tool_input": {"command": "gh repo create demo --public"},
+                "cwd": str(self.home_dir),
+            }
+        )
+        bash_inv = codex.parse_payload(bash_raw)
+        self.assertIsNotNone(bash_inv)
+        assert bash_inv is not None
+        self.assertEqual(bash_inv.harness, "codex")
+        self.assertEqual(bash_inv.tool_name, "Bash")
+        self.assertEqual(bash_inv.command, "gh repo create demo --public")
+        self.assertEqual(bash_inv.cwd, str(self.home_dir))
+
+        shell_raw = json.dumps(
+            {
+                "hook_event_name": "PreToolUse",
+                "tool_name": "shell",
+                "tool_input": {"cmd": "gh repo edit org/app --visibility public"},
+                "cwd": str(self.home_dir),
+            }
+        )
+        shell_inv = codex.parse_payload(shell_raw)
+        self.assertIsNotNone(shell_inv)
+        assert shell_inv is not None
+        self.assertEqual(shell_inv.harness, "codex")
+        self.assertEqual(shell_inv.tool_name, "shell")
+        self.assertEqual(shell_inv.command, "gh repo edit org/app --visibility public")
+
+        ps_raw = json.dumps(
+            {
+                "tool_name": "PowerShell",
+                "tool_input": {"command": "git status"},
+            }
+        )
+        ps_inv = codex.parse_payload(ps_raw)
+        self.assertIsNotNone(ps_inv)
+        assert ps_inv is not None
+        self.assertEqual(ps_inv.tool_name, "PowerShell")
+        self.assertEqual(ps_inv.command, "git status")
+
+    def test_parse_codex_rejects_invalid_or_non_pretooluse_payloads(self) -> None:
+        cases = [
+            "",
+            "{not-json",
+            "[]",
+            json.dumps({"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": "ls"}}),
+            json.dumps({"hook_event_name": "Stop", "tool_name": "Bash", "tool_input": {"command": "ls"}}),
+            json.dumps({"tool_name": "Bash", "tool_input": {"command": "   "}}),
+            json.dumps({"tool_name": "shell", "tool_input": {"cmd": ""}}),
+            json.dumps({"tool_name": "Read", "tool_input": {"file_path": "/etc/hosts"}}),
+            json.dumps({"tool_name": "mcp__docs__get_page", "tool_input": {"id": "123"}}),
+        ]
+        for raw in cases:
+            self.assertIsNone(codex.parse_payload(raw), msg=f"Expected None for {raw!r}")
+
+    def test_parse_codex_outward_mcp_tools(self) -> None:
+        env = dict(self.isolated_env)
+        env["AGENT_GUARD_BLOCKLIST_TEXT"] = "Northwind\n"
+        raw = json.dumps(
+            {
+                "hook_event_name": "PreToolUse",
+                "tool_name": "mcp__docs__publish_version",
+                "cwd": str(self.home_dir),
+                "tool_input": {
+                    "title": "Northwind Architecture",
+                    "content": "Overview",
+                    "files": ["doc.md"],
+                },
+            }
+        )
+        inv = codex.parse_payload(raw)
+        self.assertIsNotNone(inv)
+        assert inv is not None
+        self.assertEqual(inv.harness, "codex")
+        self.assertEqual(inv.tool_name, "mcp__docs__publish_version")
+        self.assertEqual(inv.file_paths, ("doc.md",))
+        self.assertEqual(dict(inv.text_fields).get("title"), "Northwind Architecture")
+
+        note = self.home_dir / "doc.md"
+        note.write_text("clean content\n", encoding="utf-8")
+        res = evaluate(inv, GuardConfig(), env=env)
+        self.assertEqual(res.decision, Decision.ASK)
+
+    def test_codex_format_response_and_stderr_warnings(self) -> None:
+        self.assertEqual(
+            codex.CODEX_PRETOOLUSE_MATCHER,
+            "Bash|shell|PowerShell|mcp__.*__(publish_version|edit_version|publish_files|create|update|batch)",
+        )
+        err_deny = io.StringIO()
+        with contextlib.redirect_stderr(err_deny):
+            deny_str, deny_rc = codex.format_response(
+                GuardResult.deny("public_repo", "Public repos disabled", warnings=("codex-warn-1",))
+            )
+        self.assertEqual(deny_rc, 0)
+        self.assertEqual(
+            json.loads(deny_str),
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecision": "deny",
+                    "permissionDecisionReason": "Public repos disabled",
+                }
+            },
+        )
+        self.assertIn("codex-warn-1", err_deny.getvalue())
+        self.assertNotIn("codex-warn-1", deny_str)
+
+        ask_str, ask_rc = codex.format_response(
+            GuardResult.ask("sensitive_terms", "Confirm outward term")
+        )
+        self.assertEqual(ask_rc, 0)
+        self.assertEqual(
+            json.loads(ask_str),
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecision": "deny",
+                    "permissionDecisionReason": "Confirmation required: Confirm outward term",
+                }
+            },
+        )
+
+        err_allow = io.StringIO()
+        with contextlib.redirect_stderr(err_allow):
+            allow_str, allow_rc = codex.format_response(
+                GuardResult.allow("agent-guard", warnings=("codex-warn-2",))
+            )
+        self.assertEqual(allow_rc, 0)
+        self.assertEqual(allow_str, "")
+        self.assertIn("codex-warn-2", err_allow.getvalue())
 
 
 if __name__ == "__main__":

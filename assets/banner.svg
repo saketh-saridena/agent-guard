@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320" role="img" aria-labelledby="t d">
   <title id="t">agent-guard</title>
-  <desc id="d">Zero-dependency PreToolUse and git pre-push security guardrails for Claude Code, Google Antigravity, and git.</desc>
+  <desc id="d">Zero-dependency PreToolUse, shell execution, and git pre-push security guardrails for Claude Code, Google Antigravity, Cursor, OpenAI Codex CLI, and git.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#0b1b33"/>
@@ -21,7 +21,7 @@
   <!-- Text block -->
   <text x="104" y="138" fill="#ffffff" font-family="Segoe UI, -apple-system, Helvetica Neue, Arial, sans-serif" font-size="56" font-weight="700" letter-spacing="-0.5">agent-guard</text>
   <text x="104" y="186" fill="#c7d6ee" font-family="Segoe UI, -apple-system, Helvetica Neue, Arial, sans-serif" font-size="25">Local security guardrails for coding agents and git pushes</text>
-  <text x="104" y="226" fill="#7cc4ff" font-family="Segoe UI, -apple-system, Helvetica Neue, Arial, sans-serif" font-size="19" font-weight="600">Claude Code  |  Google Antigravity  |  git pre-push  |  Python 3.9+ stdlib</text>
+  <text x="104" y="226" fill="#7cc4ff" font-family="Segoe UI, -apple-system, Helvetica Neue, Arial, sans-serif" font-size="18" font-weight="600">Claude Code  |  Antigravity  |  Cursor  |  Codex  |  git pre-push  |  Python 3.9+ stdlib</text>
 
   <!-- Right-side minimal shield graphic -->
   <g transform="translate(1010, 62)">

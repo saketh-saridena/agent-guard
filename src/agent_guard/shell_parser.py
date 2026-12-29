@@ -10,7 +10,7 @@ _VAR_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _LEADING_KEYWORDS = frozenset({"then", "else", "elif", "do", "{", "!", "time", "coproc"})
 _CLOSING_KEYWORDS = frozenset({"done", "fi", "}", "esac"})
 _EXPORT_BUILTINS = frozenset({"export", "local", "readonly", "declare", "typeset"})
-_SHELL_NAMES = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
+_SHELL_NAMES = frozenset({"sh", "bash", "zsh", "dash", "ksh", "fish"})
 
 _SUDO_ARG_FLAGS = frozenset(
     {"-u", "-g", "-C", "-D", "-R", "-T", "-h", "-p", "-r", "-t", "-U", "--user", "--group", "--chdir"}

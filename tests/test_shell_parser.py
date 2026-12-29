@@ -135,6 +135,7 @@ class TestShellParser(unittest.TestCase):
             'bash -euo pipefail -c "gh repo create a --public && echo done"\n'
             "sh -ec 'gh repo edit b --visibility public'\n"
             "zsh -c 'echo hi'\n"
+            "fish -c 'gh repo create via-fish --public'\n"
             'FLAG=--public; eval "gh repo create c $FLAG"\n'
         )
         cmds = extract_commands(script)
@@ -145,6 +146,7 @@ class TestShellParser(unittest.TestCase):
                 ("echo", "done"),
                 ("gh", "repo", "edit", "b", "--visibility", "public"),
                 ("echo", "hi"),
+                ("gh", "repo", "create", "via-fish", "--public"),
                 ("gh", "repo", "create", "c", "--public"),
             ],
         )

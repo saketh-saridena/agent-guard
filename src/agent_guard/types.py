@@ -58,6 +58,8 @@ class DeployWindowRule:
 @dataclass(frozen=True)
 class GuardConfig:
     block_public_repos: bool = True
+    block_destructive_ops: bool = True
+    block_file_exfiltration: bool = True
     scan_secrets: bool = True
     scan_blocklist: bool = True
     blocklist_path: Optional[str] = None

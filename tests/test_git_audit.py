@@ -27,6 +27,8 @@ class TestGitAudit(unittest.TestCase):
         self.home_dir = self.base / "home"
         self.claude_dir = self.base / "claude"
         self.agy_dir = self.base / "agy"
+        self.cursor_dir = self.base / "cursor"
+        self.codex_dir = self.base / "codex"
         self.ag_cfg_dir = self.base / "ag-config"
         self.git_global_cfg = self.base / "gitconfig"
         self.home_dir.mkdir(parents=True, exist_ok=True)
@@ -36,6 +38,8 @@ class TestGitAudit(unittest.TestCase):
             "HOME": str(self.home_dir),
             "CLAUDE_CONFIG_DIR": str(self.claude_dir),
             "AGY_CONFIG_DIR": str(self.agy_dir),
+            "CURSOR_CONFIG_DIR": str(self.cursor_dir),
+            "CODEX_HOME": str(self.codex_dir),
             "AGENT_GUARD_CONFIG_DIR": str(self.ag_cfg_dir),
             "GIT_CONFIG_GLOBAL": str(self.git_global_cfg),
         }
