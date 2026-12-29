@@ -1,0 +1,155 @@
+# agent-guard
+
+Zero-dependency PreToolUse and git `pre-push` security guardrails for **Claude Code**, **Google Antigravity**, and **git**.
+
+Coding agents run shell commands and git pushes fast. One wrong flag or pasted snippet can create a public repository, publish a secret or restricted term in a gist or push, or deploy a live service during business hours. `agent-guard` puts one tested, local-only rule engine in front of your coding agents and git pushes using only the Python 3.9+ standard library.
+
+## What it guards
+
+| Guard | Default action | What it catches |
+|---|---|---|
+| **Public repo blocker** | `DENY` | `gh repo create --public`, `gh repo edit --visibility public`, `gh api` REST and GraphQL visibility changes, and `curl` calls to `api.github.com` making a repo public. Quote-aware parsing ignores `--public` inside commit messages, comments, and `echo` text. |
+| **Secret and blocklist scanner** | `ASK` (hook) / `BLOCK` (git push & audit) | Built-in secret patterns (AWS keys, GitHub tokens, Anthropic/OpenAI keys, Slack tokens, Stripe live keys, PEM private keys) plus your local blocklist (`~/.config/agent-guard/blocklist.txt`), matching case-insensitively across whitespace, hyphens, underscores, camelCase, and HTML entities. Never prints matched secret values. |
+| **Deploy window guard** | `DENY` (opt-in) | Configurable freeze windows by timezone and day of week (including overnight windows) for service deploys, app starts, bundle runs, deploy scripts, and unnamed dynamic targets (`$APP`, `xargs`). Disabled until you add a window in `config.json`. |
+| **Full-history repo audit** | Exit `1` on findings | `agent-guard audit` scans every commit message, file path, and unique blob across all local git refs before you flip a private repository to public. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    CC["Claude Code (PreToolUse)"] --> ACC["adapters/claude_code.py"]
+    AGY["Google Antigravity (PreToolUse)"] --> AAGY["adapters/antigravity.py"]
+    GIT["git pre-push / audit"] --> AGIT["adapters/git_audit.py"]
+
+    ACC --> ENG["Guard Engine"]
+    AAGY --> ENG
+    AGIT --> ST["Sensitive Terms & Secrets"]
+
+    ENG --> SP["Quote-Aware Shell Parser"]
+    SP --> PR["Public Repo Guard"]
+    SP --> DW["Deploy Window Guard"]
+    SP --> ST
+
+    CFG["~/.config/agent-guard/ (0700/0600)"] --> ENG
+    CFG --> AGIT
+```
+
+## Quickstart
+
+Requires Python 3.9 or later and zero third-party packages.
+
+```bash
+git clone https://github.com/saketh-saridena/agent-guard.git
+cd agent-guard
+pip install -e .
+```
+
+Try it immediately without modifying any config:
+
+```bash
+# Blocked: creating a public repo
+agent-guard check-command "gh repo create demo-app --public"
+
+# Allowed: mentioning --public inside a commit message
+agent-guard check-command 'git commit -m "block --public repo creation"'
+
+# Audit the full git history of any repository before making it public
+agent-guard audit .
+```
+
+Initialize local config and install hooks across your tools:
+
+```bash
+agent-guard init
+agent-guard install --dry-run
+agent-guard install
+agent-guard doctor
+```
+
+Or run directly from a cloned checkout without `pip install`:
+
+```bash
+./install.sh --dry-run
+./install.sh
+```
+
+## Supported harnesses
+
+- **Claude Code:** Merges a `PreToolUse` hook into `~/.claude/settings.json` (backing up your existing file and preserving every other setting and hook). Covers `Bash`, `PowerShell`, and outward MCP publish/create/update tool calls.
+- **Google Antigravity:** Installs a self-contained native plugin at `~/.gemini/config/plugins/agent-guard/` (`plugin.json`, root `hooks.json`, and `./hooks/run.py`) that speaks strict camelCase protojson (`deny`, `force_ask`, or `{}`) and routes diagnostics to `stderr`. Never touches sibling plugins.
+- **Git (`pre-push`):** Installs a global `pre-push` hook and `_chain` pass-through in `~/.config/git/agent-guard-hooks` so each repository's own `.git/hooks/*` continue to run. Refuses to overwrite `core.hooksPath` if another tool already owns it.
+
+Target specific tools with `--only`:
+
+```bash
+agent-guard install --only claude
+agent-guard install --only antigravity,git
+```
+
+## Configuration
+
+`agent-guard init` creates `~/.config/agent-guard/` (`0700`):
+
+- `blocklist.txt` (`0600`): one sensitive term per line (customer names, internal project codenames, `#` comments allowed). This file stays local on your machine and never enters any repository.
+- `config.json`: enables or disables individual guards and defines optional deploy freeze windows.
+
+Example `config.json` with a weekday deploy freeze window:
+
+```json
+{
+  "block_public_repos": true,
+  "scan_secrets": true,
+  "scan_blocklist": true,
+  "deploy_windows": [
+    {
+      "name": "business-hours-freeze",
+      "timezone": "America/Los_Angeles",
+      "days": ["mon", "tue", "wed", "thu", "fri"],
+      "start": "07:00",
+      "end": "16:00",
+      "app_patterns": ["(?:\\w+-)*billing-service-v\\d+"],
+      "exact_apps": ["checkout-api"],
+      "bundle_keys": ["billing_prod"],
+      "repo_dirs": ["~/work/billing-service"],
+      "cli_verbs": ["deploy", "start", "apply", "release"],
+      "block_unnamed_targets": true
+    }
+  ]
+}
+```
+
+### Per-repository allowlists
+
+When working inside a repository that legitimately mentions a blocklisted term, allow only that specific term without disabling the rest of the list:
+
+```bash
+# Inside a git repository (recommended)
+git config agent-guard.allowTerms "Acme Corp"
+```
+
+Outside a git repository, place `.agent-guard-allow` in the working directory or a parent folder (one term per line, `#` comments allowed).
+
+## CLI reference
+
+```text
+agent-guard check --harness claude|antigravity   Hook entrypoint reading stdin JSON
+agent-guard check-command "<cmd>" [--json]       Test a shell command locally (exit 0 allow, 1 ask, 2 deny)
+agent-guard audit [REPO] [--json]                Scan every commit and blob in local git history
+agent-guard pre-push [--repo DIR]                Git pre-push scanner reading ref updates on stdin
+agent-guard init [--force]                       Create ~/.config/agent-guard/ config and blocklist template
+agent-guard install [--dry-run] [--only ...]     Install hooks for Claude Code, Antigravity, and git
+agent-guard doctor                               Check install health, file permissions, and run self-check
+agent-guard --version                            Print installed version
+```
+
+## Development and tests
+
+```bash
+PYTHONPATH=src python3 -W error -m unittest discover -s tests -v
+```
+
+All tests use isolated temporary directories and synthetic fixtures. They never modify `~/.claude`, `~/.gemini/config`, `~/.gitconfig`, or `~/.config`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
