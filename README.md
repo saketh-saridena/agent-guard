@@ -29,29 +29,45 @@ Coding agents run shell commands and git pushes fast. One wrong flag or pasted s
 ## Architecture
 
 ```mermaid
-flowchart LR
-    CC["Claude Code (PreToolUse)"] --> ACC["adapters/claude_code.py"]
-    AGY["Google Antigravity (PreToolUse)"] --> AAGY["adapters/antigravity.py"]
-    CUR["Grok Build / Cursor (beforeShellExecution)"] --> ACUR["adapters/cursor.py"]
-    CDX["OpenAI Codex CLI (PreToolUse)"] --> ACDX["adapters/codex.py"]
-    EXEC["Universal CLI (agent-guard exec)"] --> ENG["Guard Engine"]
-    GIT["git pre-push / audit"] --> AGIT["adapters/git_audit.py"]
+flowchart TD
+    subgraph Harnesses["Coding Agents and CLI Entrypoints"]
+        CC["Claude Code (PreToolUse)"]
+        AGY["Google Antigravity (PreToolUse)"]
+        CUR["Grok Build / Cursor (beforeShellExecution)"]
+        CDX["OpenAI Codex CLI (PreToolUse)"]
+        EXEC["Universal Wrapper (agent-guard exec)"]
+        GIT["Git Hooks (pre-push / audit)"]
+    end
 
-    ACC --> ENG
-    AAGY --> ENG
-    ACUR --> ENG
-    ACDX --> ENG
-    AGIT --> ST["Sensitive Terms & Secrets"]
+    subgraph Core["Rule Engine and Parser"]
+        ENG["Guard Engine"]
+        SP["Quote-Aware POSIX Shell Parser"]
+        CFG["~/.config/agent-guard/ (0700/0600)"]
+    end
 
-    ENG --> SP["Quote-Aware Shell Parser"]
-    SP --> PR["Public Repo Guard"]
-    SP --> DO["Destructive Ops Guard"]
-    SP --> FE["File Exfiltration Guard"]
-    SP --> DW["Deploy Window Guard"]
+    subgraph Guards["Security Guards"]
+        PR["Public Repo Blocker"]
+        DO["Destructive Ops"]
+        FE["Credential Exfiltration"]
+        DW["Deploy Windows"]
+        ST["Secrets and Blocklist"]
+    end
+
+    CC --> ENG
+    AGY --> ENG
+    CUR --> ENG
+    CDX --> ENG
+    EXEC --> ENG
+    CFG --> ENG
+    CFG --> GIT
+
+    ENG --> SP
+    SP --> PR
+    SP --> DO
+    SP --> FE
+    SP --> DW
     SP --> ST
-
-    CFG["~/.config/agent-guard/ (0700/0600)"] --> ENG
-    CFG --> AGIT
+    GIT --> ST
 ```
 
 ## Quickstart
