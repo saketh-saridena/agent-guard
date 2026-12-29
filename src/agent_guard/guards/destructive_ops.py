@@ -118,6 +118,31 @@ def _is_catastrophic_rm_target(raw_path: str) -> bool:
     return False
 
 
+def _is_cwd_rm_target(raw_path: str) -> bool:
+    t = raw_path.strip()
+    if not t:
+        return False
+
+    norm = re.sub(r"/+", "/", t)
+    if norm == "*":
+        return True
+    if norm.startswith("/"):
+        return False
+
+    norm_home = norm.replace("${HOME}", "$HOME")
+    if (
+        norm_home == "$HOME"
+        or norm_home.startswith("$HOME/")
+        or norm_home == "~"
+        or norm_home.startswith("~/")
+    ):
+        return False
+
+    rel_body = norm[:-2] if norm.endswith("/*") else norm.rstrip("/")
+    up_count, stack = _normalize_lexical_segments(rel_body.split("/"), clamp_at_root=False)
+    return up_count == 0 and not stack
+
+
 def _check_rm(argv: Tuple[str, ...]) -> Optional[Tuple[Decision, str]]:
     is_recursive = False
     no_preserve_root = False
@@ -154,12 +179,21 @@ def _check_rm(argv: Tuple[str, ...]) -> Optional[Tuple[Decision, str]]:
     if not is_recursive:
         return None
 
+    cwd_target: Optional[str] = None
     for target in targets:
         if _is_catastrophic_rm_target(target):
             return (
                 Decision.DENY,
                 f"Blocked recursive 'rm' targeting catastrophic path '{target}'.",
             )
+        if cwd_target is None and _is_cwd_rm_target(target):
+            cwd_target = target
+
+    if cwd_target is not None:
+        return (
+            Decision.ASK,
+            f"Recursive 'rm' targeting current directory '{cwd_target}' requires confirmation.",
+        )
     return None
 
 

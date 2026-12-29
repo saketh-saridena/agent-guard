@@ -20,55 +20,22 @@ Coding agents run shell commands and git pushes fast. One wrong flag or pasted s
 | Guard | Default action | What it catches |
 |---|---|---|
 | **Public repo blocker** | `DENY` | `gh repo create --public`, `gh repo edit --visibility public`, `gh api` REST and GraphQL visibility changes, and `curl` calls to `api.github.com` making a repo public. Quote-aware parsing ignores `--public` inside commit messages, comments, and `echo` text. |
-| **Destructive operations** | `DENY` / `ASK` | Denies recursive `rm` on `/`, `~`, `$HOME`, `..`, and top-level OS directories, `curl` or `wget` piped or substituted into a shell or `eval`, `mkfs`, `dd` writes to `/dev/*`, recursive `chmod` or `chown` on `/`, and force-pushes to `main` or `master` without `--force-with-lease`. Prompts (`ASK`) on non-main force-pushes, `git reset --hard`, `git clean -fd` / `-fdx`, and `git checkout -- .` / `git restore .`. Allows safe local cleanups (`rm -rf build/`, `rm -rf /tmp/test-dir`). |
-| **Credential file exfiltration** | `DENY` / `ASK` | Denies outbound network or publish commands (`curl`, `wget`, `scp`, `rsync`, `gh gist`, `nc`, and piped readers or archivers) sending critical host credentials (`~/.ssh/*`, `~/.aws/credentials`, `~/.aws/config`, `~/.kube/config`, `~/.netrc`, `~/.npmrc`, `~/.pypirc`, `~/.docker/config.json`, `~/.gnupg/*`, `/etc/shadow`). Prompts (`ASK`) on project secrets (`.env*`, `*.pem`, `*.key`, `credentials.json`, `service-account*.json`). Allows safe templates (`.env.example`, `.env.sample`) and local commands (`cat .env`, `ls ~/.ssh`). |
+| **Destructive operations** | `DENY` / `ASK` | Denies recursive `rm` on `/`, `~`, `$HOME`, `..`, and top-level OS directories, `curl` or `wget` piped or substituted into a shell or `eval`, `mkfs`, `dd` writes to `/dev/*`, recursive `chmod` or `chown` on `/`, and force-pushes to `main` or `master` without `--force-with-lease`. Prompts (`ASK`) on recursive `rm` targeting the current directory (`rm -rf .`, `rm -rf ./*`, `rm -rf *`), non-main force-pushes, `git reset --hard`, `git clean -fd` / `-fdx`, and `git checkout -- .` / `git restore .`. Allows safe local cleanups (`rm -rf build/`, `rm -rf /tmp/test-dir`). |
+| **Credential file exfiltration** | `DENY` / `ASK` | Denies outbound network or publish commands (`curl` including `-K` / `--config`, `wget` including `--post-file` / `--body-file`, `scp`, `rsync`, `gh gist`, `nc`, and piped readers or archivers) sending critical host credentials (`~/.ssh/*`, `~/.aws/credentials`, `~/.aws/config`, `~/.kube/config`, `~/.netrc`, `~/.npmrc`, `~/.pypirc`, `~/.docker/config.json`, `~/.gnupg/*`, `/etc/shadow`). Prompts (`ASK`) on project secrets (`.env*`, `*.pem`, `*.key`, `credentials.json`, `service-account*.json`). Allows safe templates (`.env.example`, `.env.sample`) and local commands (`cat .env`, `ls ~/.ssh`). |
 | **Secret and blocklist scanner** | `ASK` (hook) / `BLOCK` (git push & audit) | Built-in secret patterns (AWS keys, GitHub tokens, Anthropic/OpenAI keys, Slack tokens, Stripe live keys, PEM private keys) plus your local blocklist (`~/.config/agent-guard/blocklist.txt`), matching case-insensitively across whitespace, hyphens, underscores, camelCase, and HTML entities. Never prints matched secret values. |
 | **Deploy window guard** | `DENY` (opt-in) | Configurable freeze windows by timezone and day of week (including overnight windows) for service deploys, app starts, bundle runs, deploy scripts, and unnamed dynamic targets (`$APP`, `xargs`). Disabled until you add a window in `config.json`. |
 | **Full-history repo audit** | Exit `1` on findings | `agent-guard audit` scans every commit message, file path, and unique blob across all local git refs before you flip a private repository to public. |
 
 ## Architecture
 
-```mermaid
-flowchart TD
-    subgraph Harnesses["Coding Agents and CLI Entrypoints"]
-        CC["Claude Code (PreToolUse)"]
-        AGY["Google Antigravity (PreToolUse)"]
-        CUR["Grok Build / Cursor (beforeShellExecution)"]
-        CDX["OpenAI Codex CLI (PreToolUse)"]
-        EXEC["Universal Wrapper (agent-guard exec)"]
-        GIT["Git Hooks (pre-push / audit)"]
-    end
+<p align="center">
+  <img src="assets/architecture.svg" alt="agent-guard architecture: coding agents and CLI entrypoints route through the guard engine and quote-aware shell parser into five security guards, while git pre-push and audit invoke the secrets and blocklist scanner directly." width="100%">
+</p>
 
-    subgraph Core["Rule Engine and Parser"]
-        ENG["Guard Engine"]
-        SP["Quote-Aware POSIX Shell Parser"]
-        CFG["~/.config/agent-guard/ (0700/0600)"]
-    end
+## Scope and boundaries
 
-    subgraph Guards["Security Guards"]
-        PR["Public Repo Blocker"]
-        DO["Destructive Ops"]
-        FE["Credential Exfiltration"]
-        DW["Deploy Windows"]
-        ST["Secrets and Blocklist"]
-    end
-
-    CC --> ENG
-    AGY --> ENG
-    CUR --> ENG
-    CDX --> ENG
-    EXEC --> ENG
-    CFG --> ENG
-    CFG --> GIT
-
-    ENG --> SP
-    SP --> PR
-    SP --> DO
-    SP --> FE
-    SP --> DW
-    SP --> ST
-    GIT --> ST
-```
+`agent-guard` inspects shell commands, tool arguments, and git pushes before execution to catch accidental flag misuse, destructive operations, and common CLI exfiltration patterns (`curl`, `wget`, `scp`, `rsync`, `nc`, `gh`).
+Shell hooks pair with rather than replace OS or container sandboxing, since static command inspection cannot evaluate arbitrary inline network code such as `python -c` or `node -e`.
 
 ## Quickstart
 

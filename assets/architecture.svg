@@ -1,0 +1,165 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 636" width="1280" height="636" role="img" aria-labelledby="arch-title arch-desc">
+  <title id="arch-title">agent-guard Architecture</title>
+  <desc id="arch-desc">Three-tier architecture diagram showing coding agent harnesses and CLI entrypoints routing through the guard engine, quote-aware POSIX shell parser, and local configuration into five security guards, with git pre-push and audit connecting directly to the secrets and blocklist scanner.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1b33"/>
+      <stop offset="100%" stop-color="#16367a"/>
+    </linearGradient>
+    <linearGradient id="tier-fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#10284c" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#0c1f3c" stop-opacity="0.58"/>
+    </linearGradient>
+    <linearGradient id="card-fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#14325e" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#0d2242" stop-opacity="0.94"/>
+    </linearGradient>
+    <linearGradient id="engine-fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1c4480" stop-opacity="0.96"/>
+      <stop offset="100%" stop-color="#112b54" stop-opacity="0.96"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#7cc4ff"/>
+    </marker>
+    <marker id="arrow-muted" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill="#9bcfff"/>
+    </marker>
+  </defs>
+
+  <!-- Outer canvas matching assets/banner.svg -->
+  <rect width="1280" height="636" rx="20" fill="url(#bg)"/>
+  <rect x="1" y="1" width="1278" height="634" rx="19" fill="none" stroke="#7cc4ff" stroke-opacity="0.18" stroke-width="2"/>
+
+  <!-- TIER 1: Coding Agents and CLI Entrypoints -->
+  <rect x="36" y="28" width="1208" height="136" rx="14" fill="url(#tier-fill)" stroke="#7cc4ff" stroke-opacity="0.24" stroke-width="1.5"/>
+  <text x="56" y="54" fill="#7cc4ff" font-family="Segoe UI, -apple-system, Helvetica Neue, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="1.4">CODING AGENTS AND CLI ENTRYPOINTS</text>
+
+  <!-- Tier 1 Cards (6 cards: width 183, gap 14, x=56..1224) -->
+  <g font-family="Segoe UI, -apple-system, Helvetica Neue, Arial, sans-serif" text-anchor="middle">
+    <!-- 1. Claude Code -->
+    <rect x="56" y="70" width="183" height="76" rx="10" fill="url(#card-fill)" stroke="#7cc4ff" stroke-opacity="0.45" stroke-width="1.4"/>
+    <text x="147.5" y="102" fill="#ffffff" font-size="15" font-weight="700">Claude Code</text>
+    <text x="147.5" y="126" fill="#c7d6ee" font-size="12.5">PreToolUse</text>
+
+    <!-- 2. Google Antigravity -->
+    <rect x="253" y="70" width="183" height="76" rx="10" fill="url(#card-fill)" stroke="#7cc4ff" stroke-opacity="0.45" stroke-width="1.4"/>
+    <text x="344.5" y="102" fill="#ffffff" font-size="15" font-weight="700">Google Antigravity</text>
+    <text x="344.5" y="126" fill="#c7d6ee" font-size="12.5">PreToolUse</text>
+
+    <!-- 3. Grok Build / Cursor -->
+    <rect x="450" y="70" width="183" height="76" rx="10" fill="url(#card-fill)" stroke="#7cc4ff" stroke-opacity="0.45" stroke-width="1.4"/>
+    <text x="541.5" y="102" fill="#ffffff" font-size="15" font-weight="700">Grok Build / Cursor</text>
+    <text x="541.5" y="126" fill="#c7d6ee" font-size="12.5">beforeShellExecution</text>
+
+    <!-- 4. OpenAI Codex CLI -->
+    <rect x="647" y="70" width="183" height="76" rx="10" fill="url(#card-fill)" stroke="#7cc4ff" stroke-opacity="0.45" stroke-width="1.4"/>
+    <text x="738.5" y="102" fill="#ffffff" font-size="15" font-weight="700">OpenAI Codex CLI</text>
+    <text x="738.5" y="126" fill="#c7d6ee" font-size="12.5">PreToolUse</text>
+
+    <!-- 5. Universal Wrapper -->
+    <rect x="844" y="70" width="183" height="76" rx="10" fill="url(#card-fill)" stroke="#7cc4ff" stroke-opacity="0.45" stroke-width="1.4"/>
+    <text x="935.5" y="102" fill="#ffffff" font-size="15" font-weight="700">Universal Wrapper</text>
+    <text x="935.5" y="126" fill="#c7d6ee" font-size="12.5">agent-guard exec</text>
+
+    <!-- 6. Git Hooks -->
+    <rect x="1041" y="70" width="183" height="76" rx="10" fill="url(#card-fill)" stroke="#7cc4ff" stroke-opacity="0.6" stroke-width="1.6"/>
+    <text x="1132.5" y="102" fill="#ffffff" font-size="15" font-weight="700">Git Hooks</text>
+    <text x="1132.5" y="126" fill="#c7d6ee" font-size="12.5">pre-push / audit</text>
+  </g>
+
+  <!-- TIER 2: Rule Engine, Parser, and Local Config -->
+  <rect x="36" y="218" width="1040" height="142" rx="14" fill="url(#tier-fill)" stroke="#7cc4ff" stroke-opacity="0.24" stroke-width="1.5"/>
+  <text x="56" y="244" fill="#7cc4ff" font-family="Segoe UI, -apple-system, Helvetica Neue, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="1.4">RULE ENGINE, PARSER, AND LOCAL CONFIG</text>
+
+  <g font-family="Segoe UI, -apple-system, Helvetica Neue, Arial, sans-serif" text-anchor="middle">
+    <!-- Quote-Aware POSIX Shell Parser -->
+    <rect x="56" y="262" width="298" height="80" rx="10" fill="url(#card-fill)" stroke="#7cc4ff" stroke-opacity="0.48" stroke-width="1.4"/>
+    <text x="205" y="295" fill="#ffffff" font-size="15.5" font-weight="700">Quote-Aware Shell Parser</text>
+    <text x="205" y="320" fill="#c7d6ee" font-size="12.5">POSIX tokens, pipes, subshells</text>
+
+    <!-- Guard Engine (Primary Hub, aligned directly under Card 3 at cx=541.5) -->
+    <rect x="392.5" y="262" width="298" height="80" rx="10" fill="url(#engine-fill)" stroke="#7cc4ff" stroke-opacity="0.85" stroke-width="2"/>
+    <text x="541.5" y="295" fill="#ffffff" font-size="16" font-weight="700">Guard Engine</text>
+    <text x="541.5" y="320" fill="#c7d6ee" font-size="12.5">Evaluates DENY / ASK / ALLOW</text>
+
+    <!-- Local Config and Blocklist -->
+    <rect x="729" y="262" width="326" height="80" rx="10" fill="url(#card-fill)" stroke="#7cc4ff" stroke-opacity="0.48" stroke-width="1.4" stroke-dasharray="6 4"/>
+    <text x="892" y="295" fill="#ffffff" font-size="15.5" font-weight="700">Local Config and Blocklist</text>
+    <text x="892" y="320" fill="#c7d6ee" font-size="12.5">~/.config/agent-guard/ (0700/0600)</text>
+  </g>
+
+  <!-- TIER 3: Security Guards -->
+  <rect x="36" y="408" width="1208" height="200" rx="14" fill="url(#tier-fill)" stroke="#7cc4ff" stroke-opacity="0.24" stroke-width="1.5"/>
+  <text x="56" y="434" fill="#7cc4ff" font-family="Segoe UI, -apple-system, Helvetica Neue, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="1.4">SECURITY GUARDS</text>
+
+  <!-- Tier 3 Cards (5 cards: width 220, gap 17, x=56..1224, y=482..590) -->
+  <g font-family="Segoe UI, -apple-system, Helvetica Neue, Arial, sans-serif" text-anchor="middle">
+    <!-- 1. Public Repo Blocker -->
+    <rect x="56" y="482" width="220" height="108" rx="10" fill="url(#card-fill)" stroke="#7cc4ff" stroke-opacity="0.45" stroke-width="1.4"/>
+    <text x="166" y="513" fill="#ffffff" font-size="15" font-weight="700">Public Repo Blocker</text>
+    <text x="166" y="537" fill="#c7d6ee" font-size="12.5">gh CLI and GitHub API</text>
+    <rect x="128" y="552" width="76" height="24" rx="12" fill="#3a1726" stroke="#f87171" stroke-opacity="0.65" stroke-width="1.2"/>
+    <text x="166" y="568.5" fill="#fca5a5" font-size="11.5" font-weight="700">DENY</text>
+
+    <!-- 2. Destructive Ops -->
+    <rect x="293" y="482" width="220" height="108" rx="10" fill="url(#card-fill)" stroke="#7cc4ff" stroke-opacity="0.45" stroke-width="1.4"/>
+    <text x="403" y="513" fill="#ffffff" font-size="15" font-weight="700">Destructive Ops</text>
+    <text x="403" y="537" fill="#c7d6ee" font-size="12.5">rm, RCE, mkfs, dd, git</text>
+    <rect x="348" y="552" width="110" height="24" rx="12" fill="#352518" stroke="#fbbf24" stroke-opacity="0.65" stroke-width="1.2"/>
+    <text x="403" y="568.5" fill="#fde68a" font-size="11.5" font-weight="700">DENY / ASK</text>
+
+    <!-- 3. Credential Exfiltration -->
+    <rect x="530" y="482" width="220" height="108" rx="10" fill="url(#card-fill)" stroke="#7cc4ff" stroke-opacity="0.45" stroke-width="1.4"/>
+    <text x="640" y="513" fill="#ffffff" font-size="15" font-weight="700">Credential Exfiltration</text>
+    <text x="640" y="537" fill="#c7d6ee" font-size="12.5">curl, wget, scp, rsync, nc</text>
+    <rect x="585" y="552" width="110" height="24" rx="12" fill="#352518" stroke="#fbbf24" stroke-opacity="0.65" stroke-width="1.2"/>
+    <text x="640" y="568.5" fill="#fde68a" font-size="11.5" font-weight="700">DENY / ASK</text>
+
+    <!-- 4. Deploy Windows -->
+    <rect x="767" y="482" width="220" height="108" rx="10" fill="url(#card-fill)" stroke="#7cc4ff" stroke-opacity="0.45" stroke-width="1.4"/>
+    <text x="877" y="513" fill="#ffffff" font-size="15" font-weight="700">Deploy Windows</text>
+    <text x="877" y="537" fill="#c7d6ee" font-size="12.5">Timezone freeze schedules</text>
+    <rect x="815" y="552" width="124" height="24" rx="12" fill="#173156" stroke="#7cc4ff" stroke-opacity="0.65" stroke-width="1.2"/>
+    <text x="877" y="568.5" fill="#bae6fd" font-size="11.5" font-weight="700">DENY (opt-in)</text>
+
+    <!-- 5. Secrets and Blocklist -->
+    <rect x="1004" y="482" width="220" height="108" rx="10" fill="url(#card-fill)" stroke="#7cc4ff" stroke-opacity="0.6" stroke-width="1.6"/>
+    <text x="1114" y="513" fill="#ffffff" font-size="15" font-weight="700">Secrets and Blocklist</text>
+    <text x="1114" y="537" fill="#c7d6ee" font-size="12.5">Tokens, PEM, local terms</text>
+    <rect x="1055" y="552" width="118" height="24" rx="12" fill="#352518" stroke="#fbbf24" stroke-opacity="0.65" stroke-width="1.2"/>
+    <text x="1114" y="568.5" fill="#fde68a" font-size="11.5" font-weight="700">ASK / BLOCK</text>
+  </g>
+
+  <!-- CONNECTORS (zero crossings, zero label overlap) -->
+  <g fill="none" stroke="#7cc4ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Tier 1 Cards 1-5 -> Horizontal Bus (y=188) -> Guard Engine (x=541.5) -->
+    <line x1="147.5" y1="146" x2="147.5" y2="188"/>
+    <line x1="344.5" y1="146" x2="344.5" y2="188"/>
+    <line x1="541.5" y1="146" x2="541.5" y2="258" marker-end="url(#arrow)"/>
+    <line x1="738.5" y1="146" x2="738.5" y2="188"/>
+    <line x1="935.5" y1="146" x2="935.5" y2="188"/>
+    <line x1="147.5" y1="188" x2="935.5" y2="188"/>
+
+    <!-- Guard Engine -> Quote-Aware Shell Parser -->
+    <line x1="392.5" y1="302" x2="358" y2="302" marker-end="url(#arrow)"/>
+
+    <!-- Local Config -> Guard Engine (dashed config feed) -->
+    <line x1="729" y1="302" x2="694.5" y2="302" stroke-dasharray="5 4" stroke="#9bcfff" marker-end="url(#arrow-muted)"/>
+
+    <!-- Local Config -> Git Hooks Rail (dashed config feed) -->
+    <line x1="1055" y1="302" x2="1128" y2="302" stroke-dasharray="5 4" stroke="#9bcfff" marker-end="url(#arrow-muted)"/>
+
+    <!-- Git Hooks (Card 6, x=1132.5) straight down to Secrets and Blocklist -->
+    <line x1="1132.5" y1="146" x2="1132.5" y2="478" marker-end="url(#arrow)"/>
+    <circle cx="1132.5" cy="302" r="3.5" fill="#7cc4ff" stroke="none"/>
+
+    <!-- Guard Engine (x=541.5) -> Tier 3 Distribution Bus (y=454, below SECURITY GUARDS label) -> All 5 Guards -->
+    <line x1="541.5" y1="342" x2="541.5" y2="454"/>
+    <line x1="166" y1="454" x2="1064" y2="454"/>
+    <line x1="166" y1="454" x2="166" y2="478" marker-end="url(#arrow)"/>
+    <line x1="403" y1="454" x2="403" y2="478" marker-end="url(#arrow)"/>
+    <line x1="640" y1="454" x2="640" y2="478" marker-end="url(#arrow)"/>
+    <line x1="877" y1="454" x2="877" y2="478" marker-end="url(#arrow)"/>
+    <line x1="1064" y1="454" x2="1064" y2="478" marker-end="url(#arrow)"/>
+  </g>
+</svg>

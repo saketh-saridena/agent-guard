@@ -89,6 +89,7 @@ _CURL_DATA_FLAGS = frozenset(
 )
 _CURL_FORM_FLAGS = frozenset({"-F", "--form", "--form-string"})
 _CURL_UPLOAD_FLAGS = frozenset({"-T", "--upload-file"})
+_CURL_CONFIG_FLAGS = frozenset({"-K", "--config"})
 _CURL_BOOL_SHORT_FLAGS = frozenset("sfSLkvignNOJ46q")
 _CURL_SKIP_VALUE_FLAGS = frozenset(
     {
@@ -341,6 +342,24 @@ def _extract_curl_file_refs(argv: Tuple[str, ...]) -> List[str]:
                 refs.append(target)
             i += 1
             continue
+        if tok in _CURL_CONFIG_FLAGS and i + 1 < len(argv):
+            target = argv[i + 1]
+            if target and target != "-":
+                refs.append(target)
+            i += 2
+            continue
+        if tok.startswith("--config="):
+            target = tok.split("=", 1)[1]
+            if target and target != "-":
+                refs.append(target)
+            i += 1
+            continue
+        if tok.startswith("-K") and len(tok) > 2:
+            target = tok[2:]
+            if target and target != "-":
+                refs.append(target)
+            i += 1
+            continue
         if tok in _CURL_SKIP_VALUE_FLAGS:
             i += 2
             continue
@@ -372,7 +391,7 @@ def _extract_curl_file_refs(argv: Tuple[str, ...]) -> List[str]:
                     else:
                         i += 1
                     continue
-                if opt_ch == "T":
+                if opt_ch in ("T", "K"):
                     if rem:
                         if rem != "-":
                             refs.append(rem)

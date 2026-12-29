@@ -100,16 +100,35 @@ class TestDestructiveOpsGuard(unittest.TestCase):
         self.assertDenied("rm -rf -- /")
         self.assertDenied("rm --no-preserve-root -rf /")
 
+    def test_ask_rm_rf_current_working_directory(self) -> None:
+        self.assertAsked("rm -rf .")
+        self.assertAsked("rm -rf ./")
+        self.assertAsked("rm -rf ./*")
+        self.assertAsked("rm -rf ./.")
+        self.assertAsked("rm -rf *")
+        self.assertAsked("rm -r .")
+        self.assertAsked("rm --recursive -f ./*")
+        self.assertAsked("rm -rf ./a/..")
+        self.assertAsked("rm -rf ./a/../*")
+        self.assertAsked("rm -rf -- .")
+
+    def test_deny_takes_precedence_over_cwd_ask_in_rm(self) -> None:
+        self.assertDenied("rm -rf . /")
+        self.assertDenied("rm -rf ./* ~")
+
     def test_allow_rm_safe_local_and_tmp_cleanups(self) -> None:
         self.assertAllowed("rm -rf build/")
         self.assertAllowed("rm -rf build")
         self.assertAllowed("rm -rf ./dist")
+        self.assertAllowed("rm -rf build/*")
+        self.assertAllowed("rm -rf *.tmp")
         self.assertAllowed("rm -rf /tmp/test-dir")
         self.assertAllowed("rm -rf /tmp/foo")
         self.assertAllowed("rm -rf node_modules")
         self.assertAllowed("rm -rf /opt/workspace/app/dist")
         self.assertAllowed("rm -rf /srv/app/dist")
         self.assertAllowed("rm -rf ./a/../dist")
+        self.assertAllowed("rm .")
         self.assertAllowed("rm file.txt")
         self.assertAllowed("rm --force build.log")
 
