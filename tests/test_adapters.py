@@ -1,4 +1,4 @@
-"""Unit tests for Claude Code, Google Antigravity, Cursor, and OpenAI Codex PreToolUse adapters."""
+"""Unit tests for Claude Code, Google Antigravity, Grok Build (Cursor), and OpenAI Codex adapters."""
 import contextlib
 import io
 import json
@@ -375,6 +375,46 @@ class TestCursorAdapter(IsolatedEnvTestCase):
         formatted, rc = cursor.format_response(res)
         self.assertEqual(rc, 2)
         self.assertEqual(json.loads(formatted)["permission"], "deny")
+
+    def test_grok_build_cli_harness_parity_with_cursor_adapter(self) -> None:
+        from agent_guard.cli import main as cli_main
+
+        deny_payload = json.dumps(
+            {
+                "hook_event_name": "beforeShellExecution",
+                "command": "rm -rf ~",
+            }
+        )
+        grok_out = io.StringIO()
+        cur_out = io.StringIO()
+        rc_grok = cli_main(
+            ["check", "--harness", "grok-build"],
+            stdin=io.StringIO(deny_payload),
+            stdout=grok_out,
+            stderr=io.StringIO(),
+            env=self.isolated_env,
+        )
+        rc_cur = cli_main(
+            ["check", "--harness", "cursor"],
+            stdin=io.StringIO(deny_payload),
+            stdout=cur_out,
+            stderr=io.StringIO(),
+            env=self.isolated_env,
+        )
+        self.assertEqual(rc_grok, 2)
+        self.assertEqual(rc_grok, rc_cur)
+        self.assertEqual(json.loads(grok_out.getvalue()), json.loads(cur_out.getvalue()))
+
+        bad_out = io.StringIO()
+        rc_bad = cli_main(
+            ["check", "--harness", "grok-build"],
+            stdin=io.StringIO("{malformed"),
+            stdout=bad_out,
+            stderr=io.StringIO(),
+            env=self.isolated_env,
+        )
+        self.assertEqual(rc_bad, 0)
+        self.assertEqual(json.loads(bad_out.getvalue()), {"permission": "allow"})
 
 
 class TestCodexAdapter(IsolatedEnvTestCase):

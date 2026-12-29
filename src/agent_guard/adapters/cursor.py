@@ -1,4 +1,4 @@
-"""Cursor beforeShellExecution hook adapter."""
+"""Grok Build (formerly Cursor) beforeShellExecution hook adapter."""
 import json
 import sys
 from typing import IO, Optional, Tuple

@@ -1,17 +1,17 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="agent-guard: local security guardrails for Claude Code, Google Antigravity, Cursor, OpenAI Codex CLI, and git pushes" width="100%">
+  <img src="assets/banner.svg" alt="agent-guard: local security guardrails for Claude Code, Google Antigravity, Grok Build (Cursor), OpenAI Codex CLI, and git pushes" width="100%">
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1a5fd0?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/python-3.9%2B-0b1b33?style=flat-square&logo=python&logoColor=7cc4ff" alt="Python 3.9+">
   <img src="https://img.shields.io/badge/dependencies-zero-0b1b33?style=flat-square" alt="Zero runtime dependencies">
-  <img src="https://img.shields.io/badge/harnesses-Claude%20Code%20%7C%20Antigravity%20%7C%20Cursor%20%7C%20Codex%20%7C%20git-16367a?style=flat-square" alt="Claude Code, Antigravity, Cursor, Codex, and git">
+  <img src="https://img.shields.io/badge/harnesses-Claude%20Code%20%7C%20Antigravity%20%7C%20Grok%20Build%20%7C%20Codex%20%7C%20git-16367a?style=flat-square" alt="Claude Code, Antigravity, Grok Build (Cursor), Codex, and git">
 </p>
 
 # agent-guard
 
-Zero-dependency PreToolUse, shell execution, and git `pre-push` security guardrails for **Claude Code**, **Google Antigravity**, **Cursor**, **OpenAI Codex CLI**, **git**, and any CLI tool via `agent-guard exec`.
+Zero-dependency PreToolUse, shell execution, and git `pre-push` security guardrails for **Claude Code**, **Google Antigravity**, **Grok Build (formerly Cursor)**, **OpenAI Codex CLI**, **git**, and any CLI tool via `agent-guard exec`.
 
 Coding agents run shell commands and git pushes fast. One wrong flag or pasted snippet can create a public repository, wipe a home directory, pipe a remote script into a shell, upload local credentials, or deploy a live service during business hours. `agent-guard` puts one tested, local-only rule engine in front of your coding agents and git pushes using only the Python 3.9+ standard library.
 
@@ -32,7 +32,7 @@ Coding agents run shell commands and git pushes fast. One wrong flag or pasted s
 flowchart LR
     CC["Claude Code (PreToolUse)"] --> ACC["adapters/claude_code.py"]
     AGY["Google Antigravity (PreToolUse)"] --> AAGY["adapters/antigravity.py"]
-    CUR["Cursor (beforeShellExecution)"] --> ACUR["adapters/cursor.py"]
+    CUR["Grok Build / Cursor (beforeShellExecution)"] --> ACUR["adapters/cursor.py"]
     CDX["OpenAI Codex CLI (PreToolUse)"] --> ACDX["adapters/codex.py"]
     EXEC["Universal CLI (agent-guard exec)"] --> ENG["Guard Engine"]
     GIT["git pre-push / audit"] --> AGIT["adapters/git_audit.py"]
@@ -122,7 +122,7 @@ ALLOW [agent-guard]
 
 - **Claude Code:** Merges a `PreToolUse` hook into `~/.claude/settings.json` (backing up your existing file and preserving every other setting and hook). Covers `Bash`, `PowerShell`, and outward MCP publish/create/update tool calls.
 - **Google Antigravity:** Installs a self-contained native plugin at `~/.gemini/config/plugins/agent-guard/` (`plugin.json`, root `hooks.json`, and `./hooks/run.py`) that speaks strict camelCase protojson (`deny`, `force_ask`, or `{}`) and routes diagnostics to `stderr`. Never touches sibling plugins.
-- **Cursor:** Merges a `beforeShellExecution` hook into `~/.cursor/hooks.json` with wrapper `~/.cursor/hooks/agent-guard-cursor.py` (backing up any existing `hooks.json` and preserving all other hooks and keys). Emits Cursor permission JSON (`allow`, `ask`, or `deny` with exit code `2`) and fails open with `{"permission": "allow"}` if unavailable.
+- **Grok Build (formerly Cursor):** Merges a `beforeShellExecution` hook into `~/.cursor/hooks.json` (or `~/.grok/hooks.json` when present without `~/.cursor`) with wrapper `hooks/agent-guard-cursor.py` (backing up any existing `hooks.json` and preserving all other hooks and keys). Emits permission JSON (`allow`, `ask`, or `deny` with exit code `2`) and fails open with `{"permission": "allow"}` if unavailable. Accepts `--only grok-build` (or legacy alias `--only cursor`).
 - **OpenAI Codex CLI:** Merges a `PreToolUse` hook into `~/.codex/hooks.json` with wrapper `~/.codex/hooks/agent-guard-codex.py` (backing up any existing `hooks.json` and preserving all other hooks and keys). Covers `Bash`, `shell`, `PowerShell`, and outward MCP publish/create/update tool calls.
 - **Git (`pre-push`):** Installs a global `pre-push` hook and `_chain` pass-through in `~/.config/git/agent-guard-hooks` so each repository's own `.git/hooks/*` continue to run. Refuses to overwrite `core.hooksPath` if another tool already owns it.
 - **Universal wrapper (`agent-guard exec`):** Wraps any coding tool, shell alias, Makefile target, or CI step (`agent-guard exec [--cwd DIR] [--shell] [--yes] -- CMD [ARGS...]`). Blocks `DENY` commands with exit code `2` and `ASK` commands with exit code `1` (unless `--yes` is passed after confirmation) without starting the child process, and runs `ALLOW` commands while returning their exact exit code.
@@ -130,7 +130,7 @@ ALLOW [agent-guard]
 Target specific tools with `--only`:
 
 ```bash
-agent-guard install --only claude,cursor,codex
+agent-guard install --only claude,grok-build,codex
 agent-guard install --only antigravity,git
 ```
 
@@ -182,14 +182,14 @@ Outside a git repository, place `.agent-guard-allow` in the working directory or
 ## CLI reference
 
 ```text
-agent-guard check --harness claude|antigravity|cursor|codex
-                                                 Hook entrypoint reading stdin JSON
+agent-guard check --harness claude|antigravity|grok-build|codex
+                                                 Hook entrypoint reading stdin JSON (`cursor` alias supported)
 agent-guard check-command "<cmd>" [--json]       Test a shell command locally (exit 0 allow, 1 ask, 2 deny)
 agent-guard exec [options] -- CMD [ARGS...]      Guard and run any command (blocks deny=2, ask=1)
 agent-guard audit [REPO] [--json]                Scan every commit and blob in local git history
 agent-guard pre-push [--repo DIR]                Git pre-push scanner reading ref updates on stdin
 agent-guard init [--force]                       Create ~/.config/agent-guard/ config and blocklist template
-agent-guard install [--dry-run] [--only ...]     Install hooks for Claude, Antigravity, Cursor, Codex, and git
+agent-guard install [--dry-run] [--only ...]     Install hooks for Claude, Antigravity, Grok Build, Codex, and git
 agent-guard doctor                               Check install health, file permissions, and run self-check
 agent-guard --version                            Print installed version
 ```

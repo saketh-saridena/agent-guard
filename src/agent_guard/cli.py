@@ -40,8 +40,8 @@ def _build_parser() -> argparse.ArgumentParser:
     p_check.add_argument(
         "--harness",
         required=True,
-        choices=("claude", "antigravity", "cursor", "codex"),
-        help="Target agent harness format.",
+        choices=("claude", "antigravity", "grok-build", "cursor", "codex"),
+        help="Target agent harness format (cursor is an alias for grok-build).",
     )
     p_check.add_argument("--config", default=None, help="Optional path to config.json.")
 
@@ -105,7 +105,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_install.add_argument(
         "--only",
         default="",
-        help="Comma-separated subset of targets: claude,antigravity,cursor,codex,git.",
+        help="Comma-separated subset of targets: claude,antigravity,grok-build,codex,git (cursor alias supported).",
     )
 
     subparsers.add_parser(
@@ -130,7 +130,7 @@ def _cmd_check(
             inv = claude_code.parse_payload(raw_stdin)
         elif harness == "antigravity":
             inv = antigravity.parse_payload(raw_stdin)
-        elif harness == "cursor":
+        elif harness in ("grok-build", "cursor"):
             inv = cursor.parse_payload(raw_stdin)
         else:
             inv = codex.parse_payload(raw_stdin)
@@ -138,7 +138,7 @@ def _cmd_check(
         if inv is None:
             if harness == "antigravity":
                 out_stream.write("{}\n")
-            elif harness == "cursor":
+            elif harness in ("grok-build", "cursor"):
                 out_stream.write('{"permission": "allow"}\n')
             return 0
 
@@ -151,7 +151,7 @@ def _cmd_check(
             formatted, exit_code = claude_code.format_response(result, stderr=err_stream), 0
         elif harness == "antigravity":
             formatted, exit_code = antigravity.format_response(result, stderr=err_stream), 0
-        elif harness == "cursor":
+        elif harness in ("grok-build", "cursor"):
             formatted, exit_code = cursor.format_response(result, stderr=err_stream)
         else:
             formatted, exit_code = codex.format_response(result, stderr=err_stream)
@@ -163,7 +163,7 @@ def _cmd_check(
         err_stream.write(f"agent-guard warning: unexpected hook error ({type(exc).__name__})\n")
         if harness == "antigravity":
             out_stream.write("{}\n")
-        elif harness == "cursor":
+        elif harness in ("grok-build", "cursor"):
             out_stream.write('{"permission": "allow"}\n')
         return 0
 

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "agent-guard"
 version = "0.1.0"
-description = "Zero-dependency PreToolUse, shell execution, and git pre-push security guardrails for Claude Code, Google Antigravity, Cursor, OpenAI Codex CLI, and git."
+description = "Zero-dependency PreToolUse, shell execution, and git pre-push security guardrails for Claude Code, Google Antigravity, Grok Build (Cursor), OpenAI Codex CLI, and git."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.9"
@@ -16,6 +16,7 @@ keywords = [
   "ai-agents",
   "claude-code",
   "antigravity",
+  "grok-build",
   "cursor",
   "codex",
   "security",

@@ -15,7 +15,8 @@ from agent_guard.config import _resolve_config_path, config_dir, load_config
 from agent_guard.engine import evaluate
 from agent_guard.types import Decision, GuardConfig, ToolInvocation
 
-SUPPORTED_TARGETS = ("claude", "antigravity", "cursor", "codex", "git")
+SUPPORTED_TARGETS = ("claude", "antigravity", "grok-build", "codex", "git")
+_TARGET_ALIASES = {"cursor": "grok-build"}
 
 _CLIENT_GIT_HOOKS = (
     "applypatch-msg",
@@ -79,10 +80,16 @@ def _agy_config_dir(env: Optional[Mapping[str, str]]) -> Path:
 
 def _cursor_config_dir(env: Optional[Mapping[str, str]]) -> Path:
     eff = _effective_env(env)
-    override = eff.get("CURSOR_CONFIG_DIR", "").strip()
-    if override:
-        return Path(override).expanduser()
-    return _home_dir(eff) / ".cursor"
+    for var in ("GROK_BUILD_CONFIG_DIR", "CURSOR_CONFIG_DIR"):
+        override = eff.get(var, "").strip()
+        if override:
+            return Path(override).expanduser()
+    home = _home_dir(eff)
+    cursor_path = home / ".cursor"
+    grok_path = home / ".grok"
+    if not cursor_path.exists() and grok_path.exists():
+        return grok_path
+    return cursor_path
 
 
 def _codex_config_dir(env: Optional[Mapping[str, str]]) -> Path:
@@ -200,7 +207,7 @@ def _render_python_hook_wrapper(cli_args: Sequence[str], fail_open: bool) -> str
         "    if entry is None:\n"
         '        if "antigravity" in CLI_ARGS:\n'
         '            sys.stdout.write("{}\\n")\n'
-        '        elif "cursor" in CLI_ARGS:\n'
+        '        elif "grok-build" in CLI_ARGS or "cursor" in CLI_ARGS:\n'
         '            sys.stdout.write(\'{"permission": "allow"}\\n\')\n'
         f"        sys.exit({fallback_rc})\n"
         "    sys.exit(entry(CLI_ARGS))\n"
@@ -367,14 +374,14 @@ def _install_cursor(dry_run: bool, env: Optional[Mapping[str, str]]) -> List[str
     desired_entry: Dict[str, object] = {"command": hook_cmd}
 
     if dry_run:
-        messages.append(f"[dry-run] Cursor: would write wrapper {hook_script}")
-        messages.append(f"[dry-run] Cursor: would merge beforeShellExecution hook into {hooks_path}")
+        messages.append(f"[dry-run] Grok Build (Cursor): would write wrapper {hook_script}")
+        messages.append(f"[dry-run] Grok Build (Cursor): would merge beforeShellExecution hook into {hooks_path}")
         return messages
 
     hook_script.parent.mkdir(parents=True, exist_ok=True)
-    wrapper_code = _render_python_hook_wrapper(["check", "--harness", "cursor"], fail_open=True)
+    wrapper_code = _render_python_hook_wrapper(["check", "--harness", "grok-build"], fail_open=True)
     _write_secure_file(hook_script, wrapper_code, 0o755)
-    messages.append(f"Cursor: installed wrapper {hook_script}")
+    messages.append(f"Grok Build (Cursor): installed wrapper {hook_script}")
 
     existing_raw: Optional[str] = None
     if hooks_path.exists():
@@ -422,14 +429,14 @@ def _install_cursor(dry_run: bool, env: Optional[Mapping[str, str]]) -> List[str
 
     new_raw = json.dumps(hooks_data, indent=2) + "\n"
     if existing_raw == new_raw:
-        messages.append(f"Cursor: {hooks_path} already up to date")
+        messages.append(f"Grok Build (Cursor): {hooks_path} already up to date")
     else:
         if existing_raw is not None:
             shutil.copy2(hooks_path, backup_path)
-            messages.append(f"Cursor: backed up {hooks_path} to {backup_path}")
+            messages.append(f"Grok Build (Cursor): backed up {hooks_path} to {backup_path}")
         hooks_path.parent.mkdir(parents=True, exist_ok=True)
         hooks_path.write_text(new_raw, encoding="utf-8")
-        messages.append(f"Cursor: merged beforeShellExecution hook into {hooks_path}")
+        messages.append(f"Grok Build (Cursor): merged beforeShellExecution hook into {hooks_path}")
 
     return messages
 
@@ -656,7 +663,7 @@ def _detect_targets(env: Optional[Mapping[str, str]]) -> List[str]:
     if _agy_config_dir(env).exists():
         detected.append("antigravity")
     if _cursor_config_dir(env).exists():
-        detected.append("cursor")
+        detected.append("grok-build")
     if _codex_config_dir(env).exists():
         detected.append("codex")
     detected.append("git")
@@ -675,6 +682,7 @@ def install_targets(
             norm = raw.strip().lower()
             if not norm:
                 continue
+            norm = _TARGET_ALIASES.get(norm, norm)
             if norm not in SUPPORTED_TARGETS:
                 raise ValueError(
                     f"Unsupported install target '{raw}'. Choose from: {', '.join(SUPPORTED_TARGETS)}"
@@ -696,7 +704,7 @@ def install_targets(
             messages.extend(_install_claude(dry_run=dry_run, env=env))
         elif target == "antigravity":
             messages.extend(_install_antigravity(dry_run=dry_run, env=env))
-        elif target == "cursor":
+        elif target == "grok-build":
             messages.extend(_install_cursor(dry_run=dry_run, env=env))
         elif target == "codex":
             messages.extend(_install_codex(dry_run=dry_run, env=env))
@@ -812,16 +820,16 @@ def doctor(env: Optional[Mapping[str, str]] = None) -> Tuple[bool, List[str]]:
             except json.JSONDecodeError:
                 cursor_json_ok = False
                 healthy = False
-                lines.append(f"[FAIL] Cursor hooks.json contains invalid JSON: {cursor_hooks_path}")
+                lines.append(f"[FAIL] Grok Build (Cursor) hooks.json contains invalid JSON: {cursor_hooks_path}")
         if cursor_hook_installed and cursor_wrapper.is_file():
-            lines.append(f"[OK] Cursor beforeShellExecution hook installed in {cursor_hooks_path}")
+            lines.append(f"[OK] Grok Build (Cursor) beforeShellExecution hook installed in {cursor_hooks_path}")
         elif cursor_hook_installed and not cursor_wrapper.is_file():
             healthy = False
-            lines.append(f"[FAIL] Cursor hook wrapper missing at {cursor_wrapper}")
+            lines.append(f"[FAIL] Grok Build (Cursor) hook wrapper missing at {cursor_wrapper}")
         elif cursor_json_ok:
-            lines.append(f"[WARN] Cursor directory found at {cursor_dir} without agent-guard hook")
+            lines.append(f"[WARN] Grok Build (Cursor) directory found at {cursor_dir} without agent-guard hook")
     else:
-        lines.append(f"[INFO] Cursor directory not present ({cursor_dir})")
+        lines.append(f"[INFO] Grok Build (Cursor) directory not present ({cursor_dir})")
 
     # Codex status
     codex_dir = _codex_config_dir(eff)

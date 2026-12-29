@@ -479,7 +479,7 @@ class TestInstallerAndCLI(unittest.TestCase):
         init_config(env=self.env)
         _, pre_doc = doctor(env=self.env)
         pre_joined = "\n".join(pre_doc)
-        self.assertIn("[WARN] Cursor directory found", pre_joined)
+        self.assertIn("[WARN] Grok Build (Cursor) directory found", pre_joined)
         self.assertIn("[WARN] Codex directory found", pre_joined)
 
         orig_cursor_hooks = {
@@ -652,7 +652,7 @@ class TestInstallerAndCLI(unittest.TestCase):
         self.assertTrue(healthy, msg=doc_joined)
         self.assertIn("[OK] Claude Code PreToolUse hook installed", doc_joined)
         self.assertIn("[OK] Antigravity plugin installed", doc_joined)
-        self.assertIn("[OK] Cursor beforeShellExecution hook installed", doc_joined)
+        self.assertIn("[OK] Grok Build (Cursor) beforeShellExecution hook installed", doc_joined)
         self.assertIn("[OK] Codex PreToolUse hook installed", doc_joined)
         self.assertIn("[OK] Global git pre-push and _chain hooks active", doc_joined)
 
@@ -660,7 +660,7 @@ class TestInstallerAndCLI(unittest.TestCase):
         cursor_wrapper.unlink()
         healthy_missing, missing_lines = doctor(env=self.env)
         self.assertFalse(healthy_missing)
-        self.assertIn("[FAIL] Cursor hook wrapper missing", "\n".join(missing_lines))
+        self.assertIn("[FAIL] Grok Build (Cursor) hook wrapper missing", "\n".join(missing_lines))
 
         # Re-installing via CLI `--only cursor,codex` restores health.
         rc_only = cli_main(
@@ -1031,7 +1031,43 @@ class TestInstallerAndCLI(unittest.TestCase):
             install_targets(targets=("cursor",), dry_run=False, env=self.env)
         healthy, doc_lines = doctor(env=self.env)
         self.assertFalse(healthy)
-        self.assertIn("[FAIL] Cursor hooks.json contains invalid JSON", "\n".join(doc_lines))
+        self.assertIn("[FAIL] Grok Build (Cursor) hooks.json contains invalid JSON", "\n".join(doc_lines))
+
+    def test_grok_build_target_grok_dir_autodetect_and_env_override(self) -> None:
+        # 1. Auto-detect ~/.grok when ~/.cursor does not exist and no override is set.
+        grok_home = self.home_dir / ".grok"
+        grok_home.mkdir(parents=True)
+        auto_env = {
+            "HOME": str(self.home_dir),
+            "CLAUDE_CONFIG_DIR": str(self.claude_dir),
+            "AGY_CONFIG_DIR": str(self.agy_dir),
+            "CODEX_HOME": str(self.codex_dir),
+            "AGENT_GUARD_CONFIG_DIR": str(self.ag_cfg_dir),
+            "GIT_CONFIG_GLOBAL": str(self.git_global_cfg),
+        }
+        dry_lines = install_targets(targets=(), dry_run=True, env=auto_env)
+        self.assertIn(str(grok_home / "hooks.json"), "\n".join(dry_lines))
+
+        rc_install = cli_main(
+            ["install", "--only", "grok-build"],
+            stdout=io.StringIO(),
+            stderr=io.StringIO(),
+            env=auto_env,
+        )
+        self.assertEqual(rc_install, 0)
+        self.assertTrue((grok_home / "hooks.json").is_file())
+        self.assertTrue((grok_home / "hooks" / "agent-guard-cursor.py").is_file())
+        healthy, doc_lines = doctor(env=auto_env)
+        self.assertTrue(healthy, msg="\n".join(doc_lines))
+        self.assertIn("[OK] Grok Build (Cursor) beforeShellExecution hook installed", "\n".join(doc_lines))
+
+        # 2. GROK_BUILD_CONFIG_DIR overrides CURSOR_CONFIG_DIR.
+        custom_grok_dir = self.base / "custom-grok-build"
+        override_env = dict(self.env)
+        override_env["GROK_BUILD_CONFIG_DIR"] = str(custom_grok_dir)
+        install_targets(targets=("grok-build",), dry_run=False, env=override_env)
+        self.assertTrue((custom_grok_dir / "hooks.json").is_file())
+        self.assertFalse((self.cursor_dir / "hooks.json").exists())
 
 
 if __name__ == "__main__":
