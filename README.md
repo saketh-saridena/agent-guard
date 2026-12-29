@@ -1,3 +1,14 @@
+<p align="center">
+  <img src="assets/banner.svg" alt="agent-guard: local security guardrails for Claude Code, Google Antigravity, and git pushes" width="100%">
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1a5fd0?style=flat-square" alt="MIT License"></a>
+  <img src="https://img.shields.io/badge/python-3.9%2B-0b1b33?style=flat-square&logo=python&logoColor=7cc4ff" alt="Python 3.9+">
+  <img src="https://img.shields.io/badge/dependencies-zero-0b1b33?style=flat-square" alt="Zero runtime dependencies">
+  <img src="https://img.shields.io/badge/harnesses-Claude%20Code%20%7C%20Antigravity%20%7C%20git-16367a?style=flat-square" alt="Claude Code, Antigravity, and git">
+</p>
+
 # agent-guard
 
 Zero-dependency PreToolUse and git `pre-push` security guardrails for **Claude Code**, **Google Antigravity**, and **git**.

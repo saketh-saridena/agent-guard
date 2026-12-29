@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320" role="img" aria-labelledby="t d">
+  <title id="t">agent-guard</title>
+  <desc id="d">Zero-dependency PreToolUse and git pre-push security guardrails for Claude Code, Google Antigravity, and git.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1b33"/>
+      <stop offset="100%" stop-color="#16367a"/>
+    </linearGradient>
+    <linearGradient id="shield-fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7cc4ff" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#2f81f7" stop-opacity="0.06"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1280" height="320" rx="20" fill="url(#bg)"/>
+  <rect x="1" y="1" width="1278" height="318" rx="19" fill="none" stroke="#7cc4ff" stroke-opacity="0.18" stroke-width="2"/>
+
+  <!-- Subtle left accent bar -->
+  <rect x="72" y="84" width="6" height="152" rx="3" fill="#7cc4ff"/>
+
+  <!-- Text block -->
+  <text x="104" y="138" fill="#ffffff" font-family="Segoe UI, -apple-system, Helvetica Neue, Arial, sans-serif" font-size="56" font-weight="700" letter-spacing="-0.5">agent-guard</text>
+  <text x="104" y="186" fill="#c7d6ee" font-family="Segoe UI, -apple-system, Helvetica Neue, Arial, sans-serif" font-size="25">Local security guardrails for coding agents and git pushes</text>
+  <text x="104" y="226" fill="#7cc4ff" font-family="Segoe UI, -apple-system, Helvetica Neue, Arial, sans-serif" font-size="19" font-weight="600">Claude Code  |  Google Antigravity  |  git pre-push  |  Python 3.9+ stdlib</text>
+
+  <!-- Right-side minimal shield graphic -->
+  <g transform="translate(1010, 62)">
+    <path d="M96 14 L176 46 V106 C176 154 142 186 96 202 C50 186 16 154 16 106 V46 Z" fill="url(#shield-fill)" stroke="#7cc4ff" stroke-width="3" stroke-opacity="0.75"/>
+    <path d="M96 36 L156 60 V105 C156 141 130 166 96 179 C62 166 36 141 36 105 V60 Z" fill="none" stroke="#7cc4ff" stroke-width="1.5" stroke-opacity="0.35"/>
+    <path d="M68 108 L88 128 L128 86" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
